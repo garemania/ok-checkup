@@ -19,11 +19,15 @@ export function PhaseBanner({ phase, day }: { phase: Phase; day: number }) {
     return () => clearTimeout(t);
   }, [phase, day]);
   if (!copy) return null;
+  const night = phase === "night";
   return (
-    <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/65 animate-[banner_1.6s_ease-in-out_forwards]" aria-live="polite">
-      <div className="-skew-x-6 border-y-4 border-black bg-[#b3191f] px-10 py-5 text-center shadow-[8px_8px_0_0_#000]">
-        <p className="text-4xl font-black tracking-[0.2em] text-[#f4efe6] sm:text-6xl">{copy[0]}</p>
-        <p className="mt-1 text-sm font-bold tracking-widest text-[#f4efe6]/80">{copy[1]}</p>
+    <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/85 backdrop-blur-md animate-[banner_1.6s_ease-in-out_forwards]" aria-live="polite">
+      <div className="w-full text-center">
+        <div className={`mx-auto h-px w-2/3 bg-gradient-to-r from-transparent ${night ? "via-indigo-400" : "via-primary"} to-transparent`} />
+        <p className="eyebrow mt-5">{night ? "Night falls" : phase === "day" ? "Morning" : phase === "vote" ? "Vote" : "Trial"}</p>
+        <p className="display mt-2 text-5xl text-foreground drop-shadow-[0_0_24px_hsl(var(--accent)/0.35)] sm:text-7xl">{copy[0]}</p>
+        <p className="mt-3 text-sm tracking-[0.3em] text-foreground/70">{copy[1]}</p>
+        <div className={`mx-auto mt-5 h-px w-2/3 bg-gradient-to-r from-transparent ${night ? "via-indigo-400" : "via-primary"} to-transparent`} />
       </div>
     </div>
   );

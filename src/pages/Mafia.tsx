@@ -96,7 +96,7 @@ const Mafia = () => {
   };
 
   return (
-    <div className={`min-h-screen transition-colors duration-700 ${night ? "bg-[hsl(230_35%_7%)]" : "bg-background"}`}>
+    <div className={`noir-bg min-h-screen ${night ? "is-night" : ""}`}>
       <InkDefs />
       <div className="mx-auto flex h-dvh max-w-3xl flex-col gap-2 p-2 sm:gap-3 sm:p-4 md:max-w-6xl">
         <TopBar state={state} onSettings={() => setSettingsOpen(true)} onInfo={() => setInfoOpen(true)} onLog={() => setLogOpen(true)} />
@@ -104,7 +104,7 @@ const Mafia = () => {
         {/* 폰: 위아래 한 줄. 펼친 폴더블·태블릿(md 이상): 왼쪽 얼굴+대사, 오른쪽 대화 기록+행동 */}
         <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-3 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(320px,1fr)]">
           <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-3">
-          <section className="grid shrink-0 grid-cols-8 gap-0 rounded-xl border border-border bg-card/60 p-1 sm:grid-cols-4 sm:gap-1 sm:rounded-2xl sm:p-2 md:gap-2 md:p-3">
+          <section className="panel grid shrink-0 grid-cols-8 gap-0.5 p-1 sm:grid-cols-4 sm:gap-2 sm:p-2 md:gap-2.5 md:p-3">
             {state.players.map((p) => {
               const known = p.isHuman || state.phase === "gameover" || p.revealed || (me.role === "mafia" && p.role === "mafia");
               const inv = myPolice.find((r) => r.target === p.id);
@@ -131,13 +131,13 @@ const Mafia = () => {
           </div>
 
           <div className="flex shrink-0 flex-col gap-2 sm:gap-3 md:min-h-0">
-            <section className="hidden min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card/60 md:flex">
-              <div className="border-b border-border px-4 py-2 text-sm font-semibold">대화 기록</div>
+            <section className="panel hidden min-h-0 flex-1 flex-col overflow-hidden md:flex">
+              <div className="flex items-baseline gap-2 border-b border-white/[0.06] px-4 py-2.5"><span className="eyebrow">Log</span><span className="text-sm font-semibold">대화 기록</span></div>
               <div className="min-h-0 flex-1">
                 <ChatLog state={state} speaking={g.speaking} />
               </div>
             </section>
-          <footer className="shrink-0 rounded-2xl border border-border bg-card">
+          <footer className="panel shrink-0">
             {target !== null && (state.phase === "night" || state.phase === "vote") && (
               <div className="border-b border-border px-4 py-1.5 text-xs text-muted-foreground">선택됨: {state.players[target].name}</div>
             )}

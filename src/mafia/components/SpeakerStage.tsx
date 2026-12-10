@@ -25,9 +25,10 @@ export function SpeakerStage({ state, speaking, waiting, watching, autoAdvance, 
   if (last) {
     if (last.from === "system") {
       body = (
-        <div key={last.id} className="flex h-full items-center justify-center p-2 animate-in sm:p-3 fade-in duration-200">
-          <div className="max-h-full w-full overflow-y-auto rounded-xl border-2 border-black bg-[#e9e1d2] px-4 py-3 text-center text-sm font-semibold leading-relaxed text-black shadow-[3px_3px_0_0_#000] whitespace-pre-line sm:text-base md:text-lg">
-            {last.text}
+        <div key={last.id} className="flex h-full items-center justify-center p-3 animate-in fade-in duration-300 sm:p-5">
+          <div className="relative max-h-full w-full overflow-y-auto border-y border-accent/30 bg-gradient-to-r from-transparent via-[hsl(228_30%_14%/0.9)] to-transparent px-5 py-4 text-center">
+            <p className="eyebrow mb-1.5">Notice</p>
+            <p className="whitespace-pre-line text-[15px] font-semibold leading-relaxed text-foreground sm:text-base md:text-lg">{last.text}</p>
           </div>
         </div>
       );
@@ -37,36 +38,26 @@ export function SpeakerStage({ state, speaking, waiting, watching, autoAdvance, 
       const to = addresseeOf(state, last);
       const toName = to !== null ? state.players[to].name : null;
       const loud = emotion === "angry" || emotion === "surprised" || emotion === "scared";
+      const q = last.replyTo !== undefined ? state.log.find((m) => m.id === last.replyTo) : undefined;
       body = (
-        <div key={last.id} className="flex h-full items-stretch gap-2 p-2 animate-in sm:gap-3 sm:p-3 md:flex-col md:items-center md:gap-4 md:p-4 fade-in slide-in-from-left-4 duration-200">
-          <div className={cn("relative h-24 w-24 shrink-0 self-start sm:h-32 sm:w-32 md:h-[min(13rem,22dvh)] md:w-[min(13rem,22dvh)] md:self-center", loud && "animate-[shake_0.35s_ease-in-out]")}>
-            <FaceArt look={p.look} hue={p.color} emotion={emotion} className="h-full w-full rounded-lg shadow-lg" rough />
-            <span className="absolute -bottom-1 left-1 rounded bg-black px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">
-              {p.name}{last.auto ? " (자동)" : ""} · {EMOTION_LABEL[emotion]}
-            </span>
+        <div key={last.id} className="flex h-full flex-col items-center gap-3 p-2.5 animate-in fade-in slide-in-from-bottom-2 duration-300 sm:gap-4 sm:p-4">
+          <div className={cn("relative h-[min(15rem,24dvh)] w-[min(15rem,24dvh)] shrink-0 overflow-hidden rounded-[2px] ring-1 ring-white/15 shadow-[0_12px_30px_-10px_rgba(0,0,0,.8)]", loud && "animate-[shake_0.35s_ease-in-out]")}>
+            <FaceArt look={p.look} hue={p.color} emotion={emotion} className="h-full w-full" rough />
+            <span className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/60 to-transparent" />
           </div>
-          <div className="relative min-h-0 min-w-0 flex-1 md:w-full">
-            {(() => {
-              const q = last.replyTo !== undefined ? state.log.find((m) => m.id === last.replyTo) : undefined;
-              if (q && q.from !== "system") {
-                const qn = state.players[q.from].name;
-                return (
-                  <div className="mb-1.5 line-clamp-2 rounded-md border-l-2 border-primary/70 bg-secondary/50 px-2 py-1 text-[11px] text-muted-foreground">
-                    ↳ <b>{qn}</b>: {q.text}
-                  </div>
-                );
-              }
-              return toName ? <div className="mb-1 truncate text-[11px] font-bold text-muted-foreground">{toName}에게</div> : null;
-            })()}
-            <div
-              className={cn(
-                "relative max-h-full overflow-y-auto rounded-xl border-2 border-black bg-[#f4efe6] px-3 py-2 text-sm font-semibold leading-snug text-black shadow-[3px_3px_0_0_#000] sm:text-base md:px-4 md:py-3 md:text-lg",
-                loud && "border-[3px] font-extrabold",
-              )}
-            >
-              {last.text}
+          <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
+            <div className="flex items-end gap-2">
+              <span className="cut-sm bg-primary px-3 py-1 text-sm font-bold text-primary-foreground md:text-base">{p.name}{last.auto ? " (자동)" : ""}</span>
+              <span className="pb-0.5 text-[11px] text-muted-foreground">{EMOTION_LABEL[emotion]}{toName && !q ? ` · ${toName}에게` : ""}</span>
             </div>
-            <span className="absolute -left-[9px] top-5 h-0 w-0 border-y-[7px] border-r-[9px] border-y-transparent border-r-black md:hidden" />
+            <div className={cn("relative min-h-0 overflow-y-auto border border-white/10 bg-[hsl(228_30%_11%/0.92)] px-3.5 py-3 shadow-[inset_0_1px_0_hsl(0_0%_100%/0.05)] md:px-5 md:py-4", loud && "border-primary/50")}>
+              {q && q.from !== "system" && (
+                <div className="mb-2 line-clamp-2 border-l-2 border-accent/60 pl-2 text-[11px] text-muted-foreground md:text-xs">
+                  <b className="text-foreground/80">{state.players[q.from].name}</b> {q.text}
+                </div>
+              )}
+              <p className={cn("text-[15px] font-medium leading-relaxed text-foreground sm:text-base md:text-lg", loud && "font-bold")}>{last.text}</p>
+            </div>
           </div>
         </div>
       );
@@ -75,13 +66,13 @@ export function SpeakerStage({ state, speaking, waiting, watching, autoAdvance, 
 
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card/60"
+      className="panel flex min-h-0 flex-1 flex-col overflow-hidden"
       onClick={waiting ? onNext : undefined}
       role={waiting ? "button" : undefined}
       aria-label={waiting ? "다음 대사" : undefined}
     >
       <div className="min-h-0 flex-1">{body}</div>
-      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-border/60 px-2 sm:h-12 sm:px-3">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-t border-white/[0.06] px-2.5 sm:h-12 sm:px-3">
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {thinking ? (
             <>
@@ -99,7 +90,7 @@ export function SpeakerStage({ state, speaking, waiting, watching, autoAdvance, 
         {onToggleAuto && (state.phase === "day" || state.phase === "vote" || state.phase === "trial") && (
           <button
             onClick={(e) => { e.stopPropagation(); onToggleAuto(); }}
-            className={cn("shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold", autoAdvance ? "border-primary bg-primary/15 text-primary" : "border-border text-muted-foreground")}
+            className={cn("shrink-0 rounded-[2px] border px-2.5 py-1 text-[11px] font-semibold", autoAdvance ? "border-accent/60 bg-accent/10 text-accent" : "border-border text-muted-foreground")}
             aria-pressed={!!autoAdvance}
           >
             자동 넘기기 {autoAdvance ? "켬" : "끔"}
@@ -108,7 +99,7 @@ export function SpeakerStage({ state, speaking, waiting, watching, autoAdvance, 
         {waiting && (
           <Button
             size="sm"
-            className="gap-1 animate-pulse"
+            className="cut-sm gap-1 rounded-none px-4 font-bold"
             onClick={(e) => { e.stopPropagation(); onNext(); }}
           >
             다음 <ChevronsRight className="h-4 w-4" />

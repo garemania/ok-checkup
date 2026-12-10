@@ -15,7 +15,7 @@ export function ChatLog({ state, speaking }: { state: GameState; speaking: numbe
       {state.log.map((m) => {
         if (m.from === "system") {
           return (
-            <div key={m.id} className="mx-auto max-w-[90%] rounded-full bg-secondary/70 px-3 py-1 text-center text-xs text-muted-foreground">
+            <div key={m.id} className="mx-auto max-w-[92%] whitespace-pre-line border-y border-accent/20 px-3 py-1.5 text-center text-xs leading-relaxed text-muted-foreground">
               {m.text}
             </div>
           );
@@ -24,7 +24,7 @@ export function ChatLog({ state, speaking }: { state: GameState; speaking: numbe
         const mine = m.from === HUMAN_ID;
         return (
           <div key={m.id} className={cn("flex items-end gap-2", mine && "flex-row-reverse")}>
-            <FaceArt look={p.look} hue={p.color} emotion={m.emotion ?? "neutral"} className="h-11 w-11 shrink-0 rounded-md" />
+            <FaceArt look={p.look} hue={p.color} emotion={m.emotion ?? "neutral"} className="h-10 w-10 shrink-0 rounded-[2px] ring-1 ring-white/10" />
             <div className={cn("max-w-[75%]", mine && "text-right")}>
               <div className="mb-0.5 text-[11px] text-muted-foreground">{p.name}{m.auto && <span className="ml-1 opacity-70">(자동)</span>}{m.emotion && m.emotion !== "neutral" && <span className="ml-1 opacity-70">· {EMOTION_LABEL[m.emotion]}</span>}{addresseeOf(state, m) !== null && <span className="ml-1 opacity-70">→ {state.players[addresseeOf(state, m)!].name}</span>}</div>
               {(() => {
@@ -33,7 +33,7 @@ export function ChatLog({ state, speaking }: { state: GameState; speaking: numbe
                   <div className={cn("mb-0.5 line-clamp-1 text-[10px] text-muted-foreground", mine && "text-right")}>↳ {state.players[q.from].name}: {q.text}</div>
                 ) : null;
               })()}
-              <div className={cn("inline-block whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm leading-relaxed", mine ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-secondary")}>
+              <div className={cn("inline-block whitespace-pre-wrap rounded-[3px] px-3 py-2 text-sm leading-relaxed", mine ? "bg-primary/85 text-primary-foreground" : "border border-white/[0.06] bg-[hsl(228_28%_14%)]")}>
                 {m.text}
               </div>
             </div>
