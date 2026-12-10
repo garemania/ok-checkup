@@ -1,19 +1,6 @@
 import { Settings } from "lucide-react";
 import { BUILD_LABEL } from "../buildInfo";
-import { AI_CHARS, HUMAN_CHAR } from "../data";
-import type { Emotion } from "../types";
-import { FaceArt } from "./FaceArt";
 
-const CAST: { char: (typeof AI_CHARS)[number] | typeof HUMAN_CHAR; emotion: Emotion }[] = [
-  { char: AI_CHARS[6], emotion: "smug" },
-  { char: AI_CHARS[0], emotion: "suspicious" },
-  { char: AI_CHARS[3], emotion: "happy" },
-  { char: AI_CHARS[2], emotion: "scared" },
-  { char: AI_CHARS[1], emotion: "neutral" },
-  { char: AI_CHARS[5], emotion: "surprised" },
-  { char: AI_CHARS[4], emotion: "suspicious" },
-  { char: HUMAN_CHAR, emotion: "neutral" },
-];
 
 const ROLES = [
   ["마피아", "2"],
@@ -31,36 +18,25 @@ interface Props {
 
 export function StartScreen({ onStart, onSettings, aiLabel }: Props) {
   return (
-    <div className="noir-bg relative min-h-screen overflow-hidden text-foreground">
+    <div className="relative min-h-screen overflow-hidden bg-black text-foreground">
+      <picture className="pointer-events-none absolute inset-0" aria-hidden>
+        <source media="(min-aspect-ratio: 4/5)" srcSet={`${import.meta.env.BASE_URL}scenes/key-wide.webp`} />
+        <img src={`${import.meta.env.BASE_URL}scenes/key-tall.webp`} alt="" className="h-full w-full animate-[drift_40s_ease-in-out_infinite_alternate] object-cover" />
+      </picture>
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/40 via-black/10 to-black/90" />
       <div className="relative mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-between gap-6 px-5 py-8 sm:py-12">
         {/* 타이틀 */}
         <header className="w-full text-center animate-in fade-in slide-in-from-top-2 duration-700">
-          <p className="eyebrow">Eight players &nbsp;·&nbsp; two are lying</p>
           <h1 className="display mt-4 text-[22vw] leading-none text-foreground drop-shadow-[0_0_40px_hsl(var(--primary)/0.35)] sm:text-[8.5rem]">마피아</h1>
           <div className="mx-auto mt-3 flex w-64 items-center gap-3">
             <span className="h-px flex-1 bg-gradient-to-r from-transparent to-primary" />
             <span className="text-xs font-semibold tracking-[0.6em] text-primary">MAFIA</span>
             <span className="h-px flex-1 bg-gradient-to-l from-transparent to-primary" />
           </div>
-          <p className="mt-4 text-sm text-foreground/65">밤이 오면 누군가 사라진다. 낮에는 말로 범인을 찾아라.</p>
+          <p className="mt-4 text-sm text-foreground/80 drop-shadow-[0_1px_4px_rgba(0,0,0,.9)]">밤이 오면 누군가 사라진다. 낮에는 말로 범인을 찾아라.</p>
         </header>
 
-        {/* 등장인물 */}
-        <div className="grid w-full max-w-xl grid-cols-4 gap-1.5 sm:gap-2">
-          {CAST.map(({ char, emotion }, i) => (
-            <figure
-              key={char.name}
-              className="group relative aspect-[3/4] overflow-hidden rounded-[2px] ring-1 ring-white/10 animate-in fade-in slide-in-from-bottom-4 fill-mode-both duration-700"
-              style={{ animationDelay: `${120 + i * 70}ms` }}
-            >
-              <FaceArt look={char.look} hue={char.color} emotion={emotion} className="h-full w-full scale-[1.15] transition duration-500 group-hover:scale-[1.22]" rough />
-              <span className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/85 to-transparent" />
-              <figcaption className="absolute bottom-1.5 left-2 text-xs font-bold tracking-wide sm:text-sm">
-                {char.name === "나" ? <span className="text-accent">YOU</span> : char.name}
-              </figcaption>
-            </figure>
-          ))}
-        </div>
+        <div className="flex-1" />
 
         {/* 시작 */}
         <div className="flex w-full max-w-md flex-col items-center gap-3">

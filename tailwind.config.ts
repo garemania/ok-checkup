@@ -68,6 +68,10 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       keyframes: {
+        drift: {
+          "0%": { transform: "scale(1.06) translate3d(0,0,0)" },
+          "100%": { transform: "scale(1.12) translate3d(-1.5%,-1%,0)" },
+        },
         banner: {
           "0%": { opacity: "0", transform: "scale(0.94)" },
           "15%": { opacity: "1", transform: "scale(1)" },

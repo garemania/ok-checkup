@@ -11,7 +11,10 @@ export function InfoDialog({ state, open, onOpenChange }: { state: GameState; op
   const inv = state.policeLog[HUMAN_ID] ?? [];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <div className="mx-auto -mt-1 w-40 overflow-hidden rounded-[3px] ring-1 ring-[#c9a45c]/50 shadow-[0_18px_40px_-12px_rgba(0,0,0,.9)] sm:w-48">
+          <img src={`${import.meta.env.BASE_URL}scenes/role-${me.role}.webp`} alt="" className="aspect-[3/4] w-full object-cover" />
+        </div>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><RoleIcon role={me.role} className="h-5 w-5" /> 당신은 {ROLE_LABEL[me.role]}입니다</DialogTitle>
           <DialogDescription>{ROLE_DESC[me.role]} 다른 사람들은 당신을 "{me.name}{hasBatchim(me.name) ? "이" : ""}"라고 부릅니다.</DialogDescription>

@@ -26,7 +26,6 @@ export function TopBar({ state, onSettings, onInfo, onLog }: { state: GameState;
       <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
         <Icon className={`h-5 w-5 shrink-0 sm:h-6 sm:w-6 ${night ? "text-indigo-300" : "text-accent"}`} strokeWidth={1.6} />
         <div className="min-w-0">
-          <div className="eyebrow hidden sm:block">Day {String(state.day).padStart(2, "0")}</div>
           <div className="display truncate text-lg leading-tight sm:text-xl">{state.day}일차 {ph.label}</div>
           <div className="truncate text-[11px] text-muted-foreground sm:text-xs">
             <span className="sm:hidden">생존 {aliveCount}/8 · 토론 {state.round}/3</span>
