@@ -3,8 +3,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Face } from "@/mafia/components/Face";
+import { FaceArt } from "@/mafia/components/FaceArt";
 import { TopBar } from "@/mafia/components/TopBar";
-import { InkDefs } from "@/mafia/components/FaceArt";
+import { SceneBackdrop } from "@/mafia/components/SceneBackdrop";
 import { SpeakerStage } from "@/mafia/components/SpeakerStage";
 import { StartScreen } from "@/mafia/components/StartScreen";
 import { PhaseBanner } from "@/mafia/components/PhaseBanner";
@@ -96,9 +97,9 @@ const Mafia = () => {
   };
 
   return (
-    <div className={`noir-bg min-h-screen ${night ? "is-night" : ""}`}>
-      <InkDefs />
-      <div className="mx-auto flex h-dvh max-w-3xl flex-col gap-2 p-2 sm:gap-3 sm:p-4 md:max-w-6xl">
+    <div className="min-h-screen bg-black">
+      <SceneBackdrop scene={night ? "night" : state.phase === "vote" ? "vote" : state.phase === "trial" ? "trial" : "day"} />
+      <div className="relative z-10 mx-auto flex h-dvh max-w-3xl flex-col gap-2 p-2 sm:gap-3 sm:p-4 md:max-w-6xl">
         <TopBar state={state} onSettings={() => setSettingsOpen(true)} onInfo={() => setInfoOpen(true)} onLog={() => setLogOpen(true)} />
 
         {/* 폰: 위아래 한 줄. 펼친 폴더블·태블릿(md 이상): 왼쪽 얼굴+대사, 오른쪽 대화 기록+행동 */}
@@ -132,7 +133,7 @@ const Mafia = () => {
 
           <div className="flex shrink-0 flex-col gap-2 sm:gap-3 md:min-h-0">
             <section className="panel hidden min-h-0 flex-1 flex-col overflow-hidden md:flex">
-              <div className="flex items-baseline gap-2 border-b border-white/[0.06] px-4 py-2.5"><span className="eyebrow">Log</span><span className="text-sm font-semibold">대화 기록</span></div>
+              <div className="flex items-baseline gap-2 border-b border-white/[0.06] px-4 py-2.5"><span className="text-sm font-semibold">대화 기록</span></div>
               <div className="min-h-0 flex-1">
                 <ChatLog state={state} speaking={g.speaking} />
               </div>
@@ -176,22 +177,28 @@ const Mafia = () => {
       <InfoDialog state={state} open={infoOpen} onOpenChange={setInfoOpen} />
 
       <Dialog open={state.phase === "gameover"}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm overflow-hidden p-0">
+          <img src={`${import.meta.env.BASE_URL}scenes/end-${state.winner === "citizen" ? "citizen" : "mafia"}.webp`} alt="" className="aspect-video w-full object-cover" />
+          <div className="space-y-4 px-6 pb-6">
           <DialogHeader>
-            <DialogTitle>{state.winner === "citizen" ? "시민 승리" : "마피아 승리"}</DialogTitle>
+            <DialogTitle className="display text-3xl">{state.winner === "citizen" ? "시민 승리" : "마피아 승리"}</DialogTitle>
             <DialogDescription>
               {(state.winner === "citizen") === (me.role !== "mafia") ? "당신의 팀이 이겼습니다." : "당신의 팀이 패배했습니다."}
             </DialogDescription>
           </DialogHeader>
-          <ul className="space-y-1 text-sm">
+          <div className="grid grid-cols-4 gap-2">
             {state.players.map((p) => (
-              <li key={p.id} className="flex justify-between">
-                <span>{p.name}{p.isHuman && " (나)"}{!p.alive && " (사망)"}</span>
-                <span className="inline-flex items-center gap-1"><RoleIcon role={p.role} className="h-3.5 w-3.5" />{ROLE_LABEL[p.role]}</span>
-              </li>
+              <div key={p.id} className="text-center">
+                <div className={`relative aspect-square overflow-hidden rounded-[2px] ring-1 ${p.role === "mafia" ? "ring-primary" : "ring-white/15"}`}>
+                  <FaceArt look={p.look} hue={p.color} emotion={p.alive ? (state.winner === (p.role === "mafia" ? "mafia" : "citizen") ? "smug" : "sad") : "dead"} className="h-full w-full" />
+                </div>
+                <p className="mt-1 truncate text-xs font-semibold">{p.name}{p.isHuman ? " (나)" : ""}</p>
+                <p className={`inline-flex items-center gap-0.5 text-[11px] ${p.role === "mafia" ? "text-primary" : "text-muted-foreground"}`}><RoleIcon role={p.role} className="h-3 w-3" />{ROLE_LABEL[p.role]}</p>
+              </div>
             ))}
-          </ul>
-          <Button onClick={g.quit}>처음으로</Button>
+          </div>
+          <Button className="cut w-full rounded-none font-bold" onClick={g.quit}>처음으로</Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

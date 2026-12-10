@@ -27,7 +27,6 @@ export function SpeakerStage({ state, speaking, waiting, watching, autoAdvance, 
       body = (
         <div key={last.id} className="flex h-full items-center justify-center p-3 animate-in fade-in duration-300 sm:p-5">
           <div className="relative max-h-full w-full overflow-y-auto border-y border-accent/30 bg-gradient-to-r from-transparent via-[hsl(228_30%_14%/0.9)] to-transparent px-5 py-4 text-center">
-            <p className="eyebrow mb-1.5">Notice</p>
             <p className="whitespace-pre-line text-[15px] font-semibold leading-relaxed text-foreground sm:text-base md:text-lg">{last.text}</p>
           </div>
         </div>
@@ -66,7 +65,7 @@ export function SpeakerStage({ state, speaking, waiting, watching, autoAdvance, 
 
   return (
     <div
-      className="panel flex min-h-0 flex-1 flex-col overflow-hidden"
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[3px] border border-white/[0.07] bg-black/20"
       onClick={waiting ? onNext : undefined}
       role={waiting ? "button" : undefined}
       aria-label={waiting ? "다음 대사" : undefined}
