@@ -7,6 +7,7 @@ export interface Look {
   accessory: "none" | "shades" | "glasses" | "scar" | "headband" | "stubble" | "whiskers";
   browWidth?: number; // 눈썹 굵기
   heavyBags?: boolean; // 짙은 다크서클
+  portrait?: string; // public/faces/{portrait}-{감정}.webp 그림 (있으면 SVG 대신 사용)
 }
 
 export type Role = "mafia" | "police" | "doctor" | "soldier" | "citizen";

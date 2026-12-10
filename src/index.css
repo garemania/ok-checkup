@@ -1,44 +1,46 @@
+@import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+@import "@fontsource/black-han-sans/korean-400.css";
+@import "@fontsource/black-han-sans/latin-400.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;900&display=swap');
 
 @layer base {
   :root {
-    --background: 220 20% 10%;
-    --foreground: 220 10% 90%;
-    --card: 220 18% 14%;
-    --card-foreground: 220 10% 90%;
-    --popover: 220 18% 14%;
-    --popover-foreground: 220 10% 90%;
-    --primary: 38 90% 55%;
-    --primary-foreground: 220 20% 10%;
-    --secondary: 220 15% 20%;
-    --secondary-foreground: 220 10% 80%;
-    --muted: 220 15% 18%;
-    --muted-foreground: 220 10% 55%;
-    --accent: 38 70% 45%;
-    --accent-foreground: 220 20% 10%;
+    --background: 228 38% 6%;
+    --foreground: 220 25% 92%;
+    --card: 228 32% 10%;
+    --card-foreground: 220 25% 92%;
+    --popover: 228 32% 10%;
+    --popover-foreground: 220 25% 92%;
+    --primary: 354 78% 56%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 226 26% 16%;
+    --secondary-foreground: 220 20% 85%;
+    --muted: 226 26% 14%;
+    --muted-foreground: 222 14% 62%;
+    --accent: 188 72% 60%;
+    --accent-foreground: 228 38% 8%;
     --destructive: 0 70% 50%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 15% 22%;
-    --input: 220 15% 22%;
-    --ring: 38 90% 55%;
-    --radius: 0.75rem;
+    --border: 226 24% 20%;
+    --input: 226 24% 22%;
+    --ring: 188 72% 60%;
+    --radius: 0.375rem;
     --sidebar-background: 220 20% 10%;
     --sidebar-foreground: 220 10% 90%;
-    --sidebar-primary: 38 90% 55%;
+    --sidebar-primary: 354 78% 56%;
     --sidebar-primary-foreground: 220 20% 10%;
     --sidebar-accent: 220 15% 18%;
     --sidebar-accent-foreground: 220 10% 90%;
     --sidebar-border: 220 15% 22%;
-    --sidebar-ring: 38 90% 55%;
+    --sidebar-ring: 188 72% 60%;
 
     --success: 145 60% 45%;
     --success-foreground: 145 60% 90%;
     --progress-track: 220 15% 18%;
-    --progress-fill: 38 90% 55%;
+    --progress-fill: 354 78% 56%;
     --card-hover: 220 18% 17%;
     --card-checked: 220 15% 12%;
   }
@@ -49,7 +51,45 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
-    font-family: 'Noto Sans KR', sans-serif;
+    @apply bg-background text-foreground antialiased;
+    font-family: "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* ---------- 마피아 게임 화면 공통 ---------- */
+@layer components {
+  /* 밤 도시 같은 배경: 위쪽 청록 빛, 아래 진홍 빛, 고운 노이즈 */
+  .noir-bg {
+    background-color: hsl(228 38% 6%);
+    background-image:
+      radial-gradient(120% 60% at 15% -10%, hsl(190 70% 40% / 0.18), transparent 60%),
+      radial-gradient(90% 50% at 100% 110%, hsl(354 75% 45% / 0.16), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .noir-bg.is-night {
+    background-image:
+      radial-gradient(120% 60% at 50% -10%, hsl(230 70% 40% / 0.22), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  /* 패널: 각진 반투명 판 + 위쪽 얇은 빛 */
+  .panel {
+    @apply relative rounded-[3px] border border-white/[0.07] bg-[hsl(228_32%_9%/0.78)] backdrop-blur-sm;
+    box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.04), 0 10px 30px -12px hsl(0 0% 0% / 0.6);
+  }
+  /* 작은 영문 라벨 */
+  .eyebrow {
+    @apply text-[10px] font-semibold uppercase tracking-[0.28em] text-accent/80;
+  }
+  .display {
+    font-family: "Black Han Sans", "Pretendard Variable", sans-serif;
+    letter-spacing: 0.02em;
+  }
+  /* 모서리를 깎은 주요 버튼 */
+  .cut {
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  }
+  .cut-sm {
+    clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
   }
 }

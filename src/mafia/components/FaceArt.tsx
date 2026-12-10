@@ -296,7 +296,27 @@ function Accessory({ look, cfg, emotion, id, hue }: { look: Look; cfg: EmoCfg; e
   return null;
 }
 
-function FaceArtImpl({ look, hue, emotion, size = 64, rough = false, className }: Props) {
+/** 그림 초상화 (애니풍 일러스트). 사망은 평온한 얼굴을 흑백으로 */
+function Portrait({ portrait, emotion, className }: { portrait: string; emotion: Emotion | "dead"; className?: string }) {
+  const emo = emotion === "dead" ? "neutral" : emotion;
+  return (
+    <img
+      src={`${import.meta.env.BASE_URL}faces/${portrait}-${emo}.webp`}
+      alt=""
+      draggable={false}
+      loading="lazy"
+      decoding="async"
+      className={`${className ?? ""} object-cover ${emotion === "dead" ? "grayscale brightness-50" : ""}`}
+    />
+  );
+}
+
+function FaceArtImpl(props: Props) {
+  if (props.look.portrait) return <Portrait portrait={props.look.portrait} emotion={props.emotion} className={props.className} />;
+  return <SvgFace {...props} />;
+}
+
+function SvgFace({ look, hue, emotion, size = 64, rough = false, className }: Props) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const cfg = CFG[emotion];
   const bgHue = cfg.bg ? cfg.bg[0] : hue;

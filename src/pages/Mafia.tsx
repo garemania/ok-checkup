@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,12 +9,14 @@ import { SpeakerStage } from "@/mafia/components/SpeakerStage";
 import { StartScreen } from "@/mafia/components/StartScreen";
 import { PhaseBanner } from "@/mafia/components/PhaseBanner";
 import { LogSheet } from "@/mafia/components/LogSheet";
+import { ChatLog } from "@/mafia/components/ChatLog";
 import { ActionPanel } from "@/mafia/components/ActionPanel";
 import { SettingsDialog } from "@/mafia/components/SettingsDialog";
 import { InfoDialog } from "@/mafia/components/InfoDialog";
 import { useMafiaGame } from "@/mafia/useMafiaGame";
 import { HUMAN_ID } from "@/mafia/data";
-import { emotionOf, tallyVotes } from "@/mafia/engine";
+import { emotionOf, mafiaPartners, tallyVotes } from "@/mafia/engine";
+import { killAdvice } from "@/mafia/context";
 import { ROLE_LABEL } from "@/mafia/types";
 import { RoleIcon } from "@/mafia/components/RoleIcon";
 
@@ -47,6 +49,15 @@ const Mafia = () => {
       toast("어젯밤 마피아가 당신을 노렸지만 버텨냈습니다(나만 앎). 방어 능력은 이제 없습니다.", { duration: 8000 });
     const prot = (state.doctorLog[HUMAN_ID] ?? []).find((r) => r.day === state.day);
     if (prot) toast(`보호 결과(나만 앎): ${state.players[prot.target].name}님을 지킨 밤, ${prot.quiet ? "아무도 죽지 않았습니다(막았을 수도, 군인이 버텼을 수도)" : "다른 사람이 죽었습니다"}.`, { duration: 8000 });
+  }, [state?.day, state?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 내가 마피아일 때, 살아 있는 AI 동료가 오늘 밤 노릴 사람을 제안한다 (밤마다 한 번 정함)
+  const partnerAdvice = useMemo(() => {
+    if (!state || state.phase !== "night" || state.day === 1) return null;
+    const meP = state.players[HUMAN_ID];
+    if (meP.role !== "mafia" || !meP.alive) return null;
+    const partner = mafiaPartners(state, HUMAN_ID).find((p) => p.alive && !p.isHuman);
+    const a = partner ? killAdvice(state) : null;
+    return partner && a ? { partner: partner.name, target: a.target, text: `동료 ${partner.name}의 의견: 오늘 밤은 ${state.players[a.target].name}. ${a.reason}.` } : null;
   }, [state?.day, state?.phase]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (state && state.log.length === 1) setInfoOpen(true); }, [state?.log.length === 1]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -85,64 +96,78 @@ const Mafia = () => {
   };
 
   return (
-    <div className={`min-h-screen transition-colors duration-700 ${night ? "bg-[hsl(230_35%_7%)]" : "bg-background"}`}>
+    <div className={`noir-bg min-h-screen ${night ? "is-night" : ""}`}>
       <InkDefs />
-      <div className="mx-auto flex h-dvh max-w-3xl flex-col gap-2 p-2 sm:gap-3 sm:p-4">
+      <div className="mx-auto flex h-dvh max-w-3xl flex-col gap-2 p-2 sm:gap-3 sm:p-4 md:max-w-6xl">
         <TopBar state={state} onSettings={() => setSettingsOpen(true)} onInfo={() => setInfoOpen(true)} onLog={() => setLogOpen(true)} />
 
-        <section className="grid grid-cols-8 gap-0 rounded-xl border border-border bg-card/60 p-1 sm:grid-cols-4 sm:gap-1 sm:rounded-2xl sm:p-2">
-          {state.players.map((p) => {
-            const known = p.isHuman || state.phase === "gameover" || p.revealed || (me.role === "mafia" && p.role === "mafia");
-            const inv = myPolice.find((r) => r.target === p.id);
-            return (
-              <Face
-                key={p.id}
-                player={p}
-                emotion={emotionOf(state, p.id)}
-                isMe={p.isHuman}
-                speaking={g.speaking === p.id}
-                showRole={known}
-                mark={inv ? (inv.isMafia ? "mafia" : "clean") : null}
-                voteCount={state.phase === "vote" && Object.keys(state.votes).length ? counts[p.id] : undefined}
-                selected={target === p.id || talkTarget === p.id}
-                guess={g.guesses[p.id] ?? null}
-                onGuess={p.isHuman ? undefined : () => g.cycleGuess(p.id)}
-                onClick={() => onFace(p.id)}
-              />
-            );
-          })}
-        </section>
+        {/* 폰: 위아래 한 줄. 펼친 폴더블·태블릿(md 이상): 왼쪽 얼굴+대사, 오른쪽 대화 기록+행동 */}
+        <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-3 md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(320px,1fr)]">
+          <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-3">
+          <section className="panel grid shrink-0 grid-cols-8 gap-0.5 p-1 sm:grid-cols-4 sm:gap-2 sm:p-2 md:gap-2.5 md:p-3">
+            {state.players.map((p) => {
+              const known = p.isHuman || state.phase === "gameover" || p.revealed || (me.role === "mafia" && p.role === "mafia");
+              const inv = myPolice.find((r) => r.target === p.id);
+              return (
+                <Face
+                  key={p.id}
+                  player={p}
+                  emotion={emotionOf(state, p.id)}
+                  isMe={p.isHuman}
+                  speaking={g.speaking === p.id}
+                  showRole={known}
+                  mark={inv ? (inv.isMafia ? "mafia" : "clean") : null}
+                  voteCount={state.phase === "vote" && Object.keys(state.votes).length ? counts[p.id] : undefined}
+                  selected={target === p.id || talkTarget === p.id}
+                  guess={g.guesses[p.id] ?? null}
+                  onGuess={p.isHuman ? undefined : () => g.cycleGuess(p.id)}
+                  onClick={() => onFace(p.id)}
+                />
+              );
+            })}
+          </section>
 
-        <SpeakerStage state={state} speaking={g.speaking} waiting={g.waiting} watching={g.watching} autoAdvance={g.settings.autoAdvance} onToggleAuto={g.toggleAutoAdvance} onNext={g.advance} />
+          <SpeakerStage state={state} speaking={g.speaking} waiting={g.waiting} watching={g.watching} autoAdvance={g.settings.autoAdvance} onToggleAuto={g.toggleAutoAdvance} onNext={g.advance} />
+          </div>
 
-        <footer className="rounded-2xl border border-border bg-card">
-          {target !== null && (state.phase === "night" || state.phase === "vote") && (
-            <div className="border-b border-border px-4 py-1.5 text-xs text-muted-foreground">선택됨: {state.players[target].name}</div>
-          )}
-          <ActionPanel
-            state={state}
-            busy={g.busy}
-            waiting={g.waiting}
-            watching={g.watching}
-            onWatch={g.runWatch}
-            onStopWatch={g.stopWatch}
-            awaitingHuman={g.awaitingHuman}
-            guesses={g.guesses}
-            target={target}
-            talkTo={talkTarget}
-            setTalkTo={setTalkTo}
-            setTarget={setTarget}
-            onNight={g.runNight}
-            onRound={g.runRound}
-            onSend={g.sendPublic}
-            onAction={g.doAction}
-            onStartVote={g.startVote}
-            onDefense={g.submitDefense}
-            onVerdict={g.submitVerdict}
-            onVote={g.runVote}
-            onRestart={g.quit}
-          />
-        </footer>
+          <div className="flex shrink-0 flex-col gap-2 sm:gap-3 md:min-h-0">
+            <section className="panel hidden min-h-0 flex-1 flex-col overflow-hidden md:flex">
+              <div className="flex items-baseline gap-2 border-b border-white/[0.06] px-4 py-2.5"><span className="eyebrow">Log</span><span className="text-sm font-semibold">대화 기록</span></div>
+              <div className="min-h-0 flex-1">
+                <ChatLog state={state} speaking={g.speaking} />
+              </div>
+            </section>
+          <footer className="panel shrink-0">
+            {target !== null && (state.phase === "night" || state.phase === "vote") && (
+              <div className="border-b border-border px-4 py-1.5 text-xs text-muted-foreground">선택됨: {state.players[target].name}</div>
+            )}
+            <ActionPanel
+              state={state}
+              busy={g.busy}
+              waiting={g.waiting}
+              watching={g.watching}
+              onWatch={g.runWatch}
+              onStopWatch={g.stopWatch}
+              awaitingHuman={g.awaitingHuman}
+              guesses={g.guesses}
+              target={target}
+              talkTo={talkTarget}
+              partnerAdvice={partnerAdvice}
+              setTalkTo={setTalkTo}
+              setTarget={setTarget}
+              onNight={g.runNight}
+              onRound={g.runRound}
+              onSend={g.sendPublic}
+              onAction={g.doAction}
+              onStartVote={g.startVote}
+              onDefense={g.submitDefense}
+              onVerdict={g.submitVerdict}
+              onVote={g.runVote}
+              onRestart={g.quit}
+            />
+          </footer>
+          </div>
+        </div>
       </div>
 
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={g.settings} onSave={g.setSettings} errors={g.errors} onClearErrors={g.clearErrors} />

@@ -21,6 +21,7 @@ interface Props {
   awaitingHuman: boolean;
   guesses?: Record<number, Role | null>; // 내 직업 추정 메모 (대상 고르기에 표시)
   target: number | null;
+  partnerAdvice?: { target: number; text: string } | null; // 내가 마피아일 때 AI 동료의 습격 제안
   talkTo: number | null; // 말을 걸 대상 (얼굴을 누르거나 목록에서 고름, 없으면 모두에게)
   setTalkTo: (id: number | null) => void;
   setTarget: (id: number | null) => void;
@@ -51,7 +52,7 @@ const ACTIONS = [
 type ActionKind = (typeof ACTIONS)[number]["kind"];
 const CLAIM_ROLES: Role[] = ["police", "doctor", "soldier", "mafia", "citizen"];
 
-export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWatch, awaitingHuman, guesses = {}, target, talkTo, setTalkTo, setTarget, onNight, onRound, onSend, onAction, onStartVote, onVote, onDefense, onVerdict, onRestart }: Props) {
+export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWatch, awaitingHuman, guesses = {}, target, partnerAdvice, talkTo, setTalkTo, setTarget, onNight, onRound, onSend, onAction, onStartVote, onVote, onDefense, onVerdict, onRestart }: Props) {
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (talkTo !== null) inputRef.current?.focus(); }, [talkTo]);
@@ -68,7 +69,7 @@ export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWat
       <button
         key={id}
         onClick={onPick}
-        className={cn("flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm transition", selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-secondary hover:bg-secondary/70")}
+        className={cn("flex items-center gap-1.5 rounded-[3px] border px-2.5 py-1 text-sm transition", selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-secondary hover:bg-secondary/70")}
       >
         <FaceArt look={p.look} hue={p.color} emotion="neutral" className="h-6 w-6 rounded" />
         {p.name}
@@ -131,8 +132,14 @@ export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWat
     return (
       <div className="space-y-3 p-4">
         <p className="flex items-center gap-1.5 text-sm font-medium"><RoleIcon role={me.role} />{cfg.title}</p>
+        {me.role === "mafia" && partnerAdvice && (
+          <div className="flex items-center justify-between gap-2 rounded-[3px] border border-border bg-secondary/50 px-3 py-2 text-xs">
+            <span>{partnerAdvice.text}</span>
+            {target !== partnerAdvice.target && <Button size="sm" variant="outline" className="h-7 shrink-0 px-2 text-xs" onClick={() => setTarget(partnerAdvice.target)}>따르기</Button>}
+          </div>
+        )}
         <TargetPicker includeSelf={false} excludeMafia />
-        <Button className="w-full" disabled={target === null} onClick={() => { onNight(target!); setTarget(null); }}>{cfg.cta}</Button>
+        <Button className="cut w-full rounded-none font-bold" disabled={target === null} onClick={() => { onNight(target!); setTarget(null); }}>{cfg.cta}</Button>
       </div>
     );
   }
@@ -147,7 +154,7 @@ export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWat
         <TargetPicker includeSelf={false} />
         <div className="flex gap-2">
           <Button className="flex-1" variant="secondary" onClick={() => { onVote(null); setTarget(null); }}>기권</Button>
-          <Button className="flex-1" disabled={target === null} onClick={() => { onVote(target); setTarget(null); }}>투표하기</Button>
+          <Button className="cut flex-1 rounded-none font-bold" disabled={target === null} onClick={() => { onVote(target); setTarget(null); }}>투표하기</Button>
         </div>
       </div>
     );
@@ -210,7 +217,7 @@ export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWat
           ))}
         </div>
         {mode && (
-          <div className="space-y-2 rounded-lg bg-secondary/40 p-2">
+          <div className="space-y-2 rounded-[3px] bg-secondary/40 p-2">
             {needsTarget ? (
               <TargetPicker includeSelf={false} />
             ) : (
@@ -219,7 +226,7 @@ export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWat
                   <button
                     key={r}
                     onClick={() => setClaimRole(claimRole === r ? null : r)}
-                    className={cn("flex items-center gap-1 rounded-full border px-3 py-1 text-sm", claimRole === r ? "border-primary bg-primary text-primary-foreground" : "border-border bg-secondary")}
+                    className={cn("flex items-center gap-1 rounded-[3px] border px-3 py-1 text-sm", claimRole === r ? "border-primary bg-primary text-primary-foreground" : "border-border bg-secondary")}
                   >
                     <RoleIcon role={r} className="h-3.5 w-3.5" />{ROLE_LABEL[r]}
                   </button>
@@ -230,7 +237,7 @@ export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWat
               <div className="space-y-1.5">
                 <div className="flex gap-1.5">
                   {([["clean", "마피아 아님"], ["mafia", "마피아다"]] as const).map(([k, label]) => (
-                    <button key={k} onClick={() => setReportResult(reportResult === k ? null : k)} className={cn("flex-1 rounded-full border px-3 py-1 text-sm", reportResult === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-secondary")}>{label}</button>
+                    <button key={k} onClick={() => setReportResult(reportResult === k ? null : k)} className={cn("flex-1 rounded-[3px] border px-3 py-1 text-sm", reportResult === k ? "border-primary bg-primary text-primary-foreground" : "border-border bg-secondary")}>{label}</button>
                   ))}
                 </div>
                 <p className="text-[11px] text-muted-foreground">
@@ -299,7 +306,7 @@ export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWat
           <span className="text-sm font-bold">대화 진행</span>
           <span className="text-[10px] font-normal opacity-70">나도 참여 · 시간 1회</span>
         </Button>
-        <Button className="h-auto flex-col gap-0 py-1.5" disabled={busy} onClick={onStartVote}>
+        <Button className="cut h-auto flex-col gap-0 rounded-none py-1.5" disabled={busy} onClick={onStartVote}>
           <span className="text-sm font-bold">투표 시작</span>
           <span className="text-[10px] font-normal opacity-80">토론을 끝냄</span>
         </Button>
