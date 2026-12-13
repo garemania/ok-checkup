@@ -781,7 +781,8 @@ describe("conversation director", () => {
     s = addMsg(s, op.player.id, first.text, "day");
     let mentions = /첫 밤|첫날|단서가 없/.test(first.text) ? 1 : 0;
     for (let i = 0; i < 5; i++) {
-      const t = nextTurn(s)!;
+      // 누가 나에게 말을 걸면 게임은 내 답을 기다린다. 여기서는 "다음"으로 넘긴 것으로 본다
+      const t = nextTurn(s, Math.random, { skipHuman: true })!;
       const said = await ai.speak(s, t.player, t.hint);
       s = addMsg(s, t.player.id, said.text, "day");
       if (/첫 밤|첫날|단서가 없/.test(said.text)) mentions++;
