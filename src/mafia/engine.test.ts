@@ -1,3 +1,4 @@
+import type { GameState } from "./types";
 import { describe, expect, it } from "vitest";
 import { makeAI } from "./ai";
 import { HUMAN_ID } from "./data";
@@ -741,7 +742,7 @@ describe("conversation director", () => {
 
   it("day discussion counts every spoken line of the day, mine included", async () => {
     const { dayLines } = await import("./useMafiaGame");
-    let s = { ...createGame("나"), phase: "day" as const };
+    let s: GameState = { ...createGame("나"), phase: "day" };
     s = addMsg(s, "system", "낮이 밝았습니다.");
     s = addMsg(s, 1, "안녕");
     s = addMsg(s, 0, "반가워요");
@@ -780,7 +781,8 @@ describe("conversation director", () => {
     s = addMsg(s, op.player.id, first.text, "day");
     let mentions = /첫 밤|첫날|단서가 없/.test(first.text) ? 1 : 0;
     for (let i = 0; i < 5; i++) {
-      const t = nextTurn(s)!;
+      // 누가 나에게 말을 걸면 게임은 내 답을 기다린다. 여기서는 "다음"으로 넘긴 것으로 본다
+      const t = nextTurn(s, Math.random, { skipHuman: true })!;
       const said = await ai.speak(s, t.player, t.hint);
       s = addMsg(s, t.player.id, said.text, "day");
       if (/첫 밤|첫날|단서가 없/.test(said.text)) mentions++;
