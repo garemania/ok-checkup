@@ -12,8 +12,9 @@ export function SettingsDialog({ open, onOpenChange, settings, onSave, errors = 
   const [s, setS] = useState(settings);
   const api = s.mode === "api";
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (o) setS(settings); onOpenChange(o); }}>
-      <DialogContent>
+    // 닫을 때(바깥 누르기·X·뒤로)도 입력한 내용을 저장한다
+    <Dialog open={open} onOpenChange={(o) => { if (o) setS(settings); else onSave(s); onOpenChange(o); }}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto pb-0">
         <DialogHeader>
           <DialogTitle>설정</DialogTitle>
           <DialogDescription>AI 캐릭터를 어떻게 움직일지 정합니다. 변경은 다음 호출부터 적용됩니다.</DialogDescription>
@@ -93,8 +94,9 @@ export function SettingsDialog({ open, onOpenChange, settings, onSave, errors = 
         <p className="text-center text-[11px] text-muted-foreground">
           {BUILD_LABEL} · <Link to="/mafia-test" className="underline" onClick={() => onOpenChange(false)}>API 대화 테스트</Link>
         </p>
-        <DialogFooter>
-          <Button onClick={() => { onSave(s); onOpenChange(false); }}>저장</Button>
+        {/* 폰에서 내용이 길어도 저장 버튼은 항상 화면 아래에 보이게 */}
+        <DialogFooter className="sticky bottom-0 -mx-6 border-t border-border bg-background px-6 py-3">
+          <Button className="w-full sm:w-auto" onClick={() => { onSave(s); onOpenChange(false); }}>저장</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -1,3 +1,4 @@
+import type { GameState } from "./types";
 import { describe, expect, it } from "vitest";
 import { makeAI } from "./ai";
 import { HUMAN_ID } from "./data";
@@ -741,7 +742,7 @@ describe("conversation director", () => {
 
   it("day discussion counts every spoken line of the day, mine included", async () => {
     const { dayLines } = await import("./useMafiaGame");
-    let s = { ...createGame("나"), phase: "day" as const };
+    let s: GameState = { ...createGame("나"), phase: "day" };
     s = addMsg(s, "system", "낮이 밝았습니다.");
     s = addMsg(s, 1, "안녕");
     s = addMsg(s, 0, "반가워요");
