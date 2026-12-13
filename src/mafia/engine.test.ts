@@ -1337,3 +1337,94 @@ describe("small fixes", () => {
     expect(killAdvice(s)!.target).toBe(5);
   });
 });
+
+describe("role strategy: police appeals, mafia fakes police, doctor is asked for protection", () => {
+  // 0:나(시민) 1:서연(경찰) 2:도윤(마피아) 3:하은(마피아) 4:지후(의사) 5:민재(군인) 6:유나(시민) 7:태오(시민)
+  const ROLES = ["citizen", "police", "mafia", "mafia", "doctor", "soldier", "citizen", "citizen"] as const;
+  const setup = (day = 2): GameState => {
+    const s = createGame("준호");
+    return { ...s, day, phase: "day", players: s.players.map((p, i) => ({ ...p, role: ROLES[i] })) };
+  };
+
+  it("a police AI who found mafia reveals and reports it", async () => {
+    const { roleMoves } = await import("./strategy");
+    const s = { ...setup(), policeLog: { 1: [{ target: 2, isMafia: true, day: 1 }] } };
+    const mv = roleMoves(s).find((m) => m.player.id === 1)!;
+    expect(mv.kind).toBe("police-reveal");
+    expect(mv.weight).toBeGreaterThanOrEqual(3);
+    expect(mv.example).toContain("도윤");
+    expect(mv.example).toContain("경찰");
+    expect(mv.meaning?.reports).toEqual([{ target: 2, result: "mafia" }]);
+  });
+
+  it("when the real police reveals, a mafia counter-claims and accuses them", async () => {
+    const { roleMoves } = await import("./strategy");
+    let s = setup();
+    s = addMsg(s, 1, "저 경찰이에요. 도윤님을 조사했는데 마피아였어요.");
+    s.log[s.log.length - 1].meaning = { claim: "police", reports: [{ target: 2, result: "mafia" }] };
+    const counters = roleMoves(s).filter((m) => m.kind === "fake-counter");
+    expect(counters.length).toBeGreaterThan(0);
+    expect(counters.every((m) => m.player.role === "mafia")).toBe(true);
+    expect(counters[0].meaning?.reports?.[0]).toEqual({ target: 1, result: "mafia" });
+    // 한 마피아가 사칭하면 다른 마피아는 사칭하지 않는다
+    s = addMsg(s, counters[0].player.id, counters[0].example);
+    s.log[s.log.length - 1].meaning = counters[0].meaning;
+    expect(roleMoves(s).filter((m) => m.kind === "fake-counter" || m.kind === "fake-claim")).toHaveLength(0);
+  });
+
+  it("the real police pushes back at once against a fake claim", async () => {
+    const { roleMoves } = await import("./strategy");
+    let s: GameState = { ...setup(), policeLog: { 1: [{ target: 6, isMafia: false, day: 1 }] } };
+    s = addMsg(s, 2, "제가 경찰입니다. 유나님을 조사했더니 마피아였어요.");
+    s.log[s.log.length - 1].meaning = { claim: "police", reports: [{ target: 6, result: "mafia" }] };
+    const mv = roleMoves(s).find((m) => m.player.id === 1)!;
+    expect(mv.kind).toBe("police-counter");
+    expect(mv.example).toContain("도윤");
+    expect(mv.weight).toBeGreaterThanOrEqual(5);
+  });
+
+  it("a claimed police asks the doctor for protection, others ask the doctor to guard them", async () => {
+    const { roleMoves } = await import("./strategy");
+    let s = setup();
+    s = addMsg(s, 1, "저 경찰이에요. 유나님은 마피아가 아니었어요.");
+    s.log[s.log.length - 1].meaning = { claim: "police", reports: [{ target: 6, result: "clean" }] };
+    const moves = roleMoves(s);
+    expect(moves.some((m) => m.kind === "ask-doctor" && m.player.id === 1 && /의사/.test(m.example))).toBe(true);
+    expect(moves.some((m) => m.kind === "guard-police" && /서연/.test(m.example))).toBe(true);
+    s = addMsg(s, 7, "의사분은 오늘 밤 서연님을 지켜 주세요.");
+    expect(roleMoves(s).some((m) => m.kind === "ask-doctor" || m.kind === "guard-police")).toBe(false);
+  });
+
+  it("the director lets the reported person answer first, then plays the counter-claim", async () => {
+    const { nextTurn } = await import("./director");
+    let s = setup();
+    s = addMsg(s, 1, "저 경찰이에요. 도윤님을 조사했는데 마피아였어요.");
+    s.log[s.log.length - 1].meaning = { claim: "police", reports: [{ target: 2, result: "mafia" }] };
+    const t = nextTurn(s, () => 0.1, { skipHuman: true })!;
+    expect(t.player.id).toBe(2);
+    expect(t.reason).toBe("report");
+    expect(t.hint).toContain("[조사보고:2:mafia]");
+    s = addMsg(s, 2, "말도 안 돼요. 저는 마피아가 아니에요.");
+    const t2 = nextTurn(s, () => 0.1, { skipHuman: true })!;
+    expect(t2.reason).toBe("move");
+    expect(t2.move?.kind).toBe("fake-counter");
+  });
+
+  it("offline AI says the prepared line for a strategic move", async () => {
+    const { roleMoves } = await import("./strategy");
+    const s = { ...setup(), policeLog: { 1: [{ target: 2, isMafia: true, day: 1 }] } };
+    const mv = roleMoves(s).find((m) => m.player.id === 1)!;
+    const said = await makeAI(DEFAULT_SETTINGS, () => {}).speak(s, s.players[1], mv.hint);
+    expect(said.text).toBe(mv.example);
+  });
+});
+
+describe("claim parsing", () => {
+  it("does not read a name ending in 나 as a self-claim, and reads reversed claims", async () => {
+    const { interpretByRules } = await import("./context");
+    const s = createGame("준호");
+    expect(interpretByRules("내 조사대로 유나는 마피아다.", s.players, 2).claim).toBeUndefined();
+    expect(interpretByRules("웃기지 마. 경찰은 나다.", s.players, 2).claim).toBe("police");
+    expect(interpretByRules("잠깐만요, 진짜 경찰은 저예요.", s.players, 1).claim).toBe("police");
+  });
+});
