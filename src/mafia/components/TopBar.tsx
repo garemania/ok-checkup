@@ -1,3 +1,5 @@
+import { DAY_LINES } from "../data";
+import { dayLines } from "../useMafiaGame";
 import { Moon, ScrollText, Settings, Sun, Vote, Skull, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ROLE_LABEL } from "../types";
@@ -28,8 +30,8 @@ export function TopBar({ state, onSettings, onInfo, onLog }: { state: GameState;
         <div className="min-w-0">
           <div className="display truncate text-lg leading-tight sm:text-xl">{state.day}일차 {ph.label}</div>
           <div className="truncate text-[11px] text-muted-foreground sm:text-xs">
-            <span className="sm:hidden">생존 {aliveCount}/8 · 토론 {state.round}/3</span>
-            <span className="hidden sm:inline">생존 {aliveCount}/8 · 마피아 2명 · 하루 토론 {state.round}/3 라운드</span>
+            <span className="sm:hidden">생존 {aliveCount}/8{state.phase === "day" ? ` · 대화 ${dayLines(state)}/${DAY_LINES}` : ""}</span>
+            <span className="hidden sm:inline">생존 {aliveCount}/8 · 마피아 2명{state.phase === "day" ? ` · 오늘 대화 ${dayLines(state)}/${DAY_LINES}` : ""}</span>
           </div>
         </div>
       </div>

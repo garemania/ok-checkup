@@ -14,6 +14,7 @@ import { ChatLog } from "@/mafia/components/ChatLog";
 import { ActionPanel } from "@/mafia/components/ActionPanel";
 import { SettingsDialog } from "@/mafia/components/SettingsDialog";
 import { InfoDialog } from "@/mafia/components/InfoDialog";
+import { ProfileDialog } from "@/mafia/components/ProfileDialog";
 import { useMafiaGame } from "@/mafia/useMafiaGame";
 import { HUMAN_ID } from "@/mafia/data";
 import { emotionOf, mafiaPartners, tallyVotes } from "@/mafia/engine";
@@ -29,6 +30,7 @@ const Mafia = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [profileId, setProfileId] = useState<number | null>(null); // 프로필을 띄운 캐릭터
 
   // 게임 시작 직후 직업 안내
   const day = state?.day;
@@ -83,18 +85,32 @@ const Mafia = () => {
   const canPick = nightPick || (state.phase === "vote" && me.alive && !g.busy);
   const talkTarget = talkTo !== null && state.players[talkTo].alive ? talkTo : null;
 
-  // 얼굴을 누르면: 낮에는 그 사람을 지칭해서 말하기, 밤·투표에는 대상 고르기
+  // 얼굴을 누르면 그 캐릭터의 프로필이 뜨고, 거기서 지금 할 수 있는 행동(말 걸기·대상 고르기)을 한다
   const onFace = (id: number) => {
     if (id === HUMAN_ID) { setInfoOpen(true); return; }
-    const p = state.players[id];
-    if (!p.alive) { toast(`${p.name}님은 사망했습니다.`); return; }
-    if (canPick) {
-      if (state.phase === "night" && me.role === "mafia" && p.role === "mafia") return;
-      setTarget(target === id ? null : id);
-      return;
-    }
-    if (state.phase === "day" && me.alive) setTalkTo(talkTarget === id ? null : id);
+    setProfileId(id);
   };
+  const knownRoleOf = (id: number) => {
+    const p = state.players[id];
+    return p.isHuman || state.phase === "gameover" || p.revealed || (me.role === "mafia" && p.role === "mafia") ? p.role : null;
+  };
+  const profileAction = (id: number): { label: string; onClick: () => void; active?: boolean } | null => {
+    const p = state.players[id];
+    if (!p.alive) return null;
+    const close = () => setProfileId(null);
+    if (canPick) {
+      if (state.phase === "night" && me.role === "mafia" && p.role === "mafia") return null;
+      const what = state.phase === "vote" ? "투표" : me.role === "police" ? "조사" : me.role === "doctor" ? "보호" : "제거";
+      const on = target === id;
+      return { label: on ? `${what} 대상 선택 취소` : `${what} 대상으로 선택`, active: on, onClick: () => { setTarget(on ? null : id); close(); } };
+    }
+    if (state.phase === "day" && me.alive) {
+      const on = talkTarget === id;
+      return { label: on ? "말 걸기 취소" : `${p.name}에게 말 걸기`, active: on, onClick: () => { setTalkTo(on ? null : id); close(); } };
+    }
+    return null;
+  };
+  const profileInv = profileId !== null ? myPolice.find((r) => r.target === profileId) : undefined;
 
   return (
     <div className="min-h-screen bg-black">
@@ -107,7 +123,7 @@ const Mafia = () => {
           <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-3">
           <section className="panel grid shrink-0 grid-cols-8 gap-0.5 p-1 sm:grid-cols-4 sm:gap-2 sm:p-2 md:gap-2.5 md:p-3">
             {state.players.map((p) => {
-              const known = p.isHuman || state.phase === "gameover" || p.revealed || (me.role === "mafia" && p.role === "mafia");
+              const known = knownRoleOf(p.id) !== null;
               const inv = myPolice.find((r) => r.target === p.id);
               return (
                 <Face
@@ -128,7 +144,7 @@ const Mafia = () => {
             })}
           </section>
 
-          <SpeakerStage state={state} speaking={g.speaking} waiting={g.waiting} watching={g.watching} autoAdvance={g.settings.autoAdvance} onToggleAuto={g.toggleAutoAdvance} onNext={g.advance} />
+          <SpeakerStage state={state} speaking={g.speaking} waiting={g.waiting} autoAdvance={g.settings.autoAdvance} onToggleAuto={g.toggleAutoAdvance} onNext={g.advance} />
           </div>
 
           <div className="flex shrink-0 flex-col gap-2 sm:gap-3 md:min-h-0">
@@ -146,9 +162,7 @@ const Mafia = () => {
               state={state}
               busy={g.busy}
               waiting={g.waiting}
-              watching={g.watching}
-              onWatch={g.runWatch}
-              onStopWatch={g.stopWatch}
+              myTurn={g.myTurn}
               awaitingHuman={g.awaitingHuman}
               guesses={g.guesses}
               target={target}
@@ -157,10 +171,8 @@ const Mafia = () => {
               setTalkTo={setTalkTo}
               setTarget={setTarget}
               onNight={g.runNight}
-              onRound={g.runRound}
               onSend={g.sendPublic}
               onAction={g.doAction}
-              onStartVote={g.startVote}
               onDefense={g.submitDefense}
               onVerdict={g.submitVerdict}
               onVote={g.runVote}
@@ -175,6 +187,15 @@ const Mafia = () => {
       <PhaseBanner phase={state.phase} day={state.day} />
       <LogSheet state={state} open={logOpen} onOpenChange={setLogOpen} />
       <InfoDialog state={state} open={infoOpen} onOpenChange={setInfoOpen} />
+      <ProfileDialog
+        player={profileId !== null && state.phase !== "gameover" ? state.players[profileId] : null}
+        emotion={profileId !== null ? emotionOf(state, profileId) : "neutral"}
+        knownRole={profileId !== null ? knownRoleOf(profileId) : null}
+        mark={profileInv ? (profileInv.isMafia ? "mafia" : "clean") : null}
+        guess={profileId !== null ? g.guesses[profileId] ?? null : null}
+        action={profileId !== null ? profileAction(profileId) : null}
+        onOpenChange={(o) => { if (!o) setProfileId(null); }}
+      />
 
       <Dialog open={state.phase === "gameover"}>
         <DialogContent className="max-w-sm overflow-hidden p-0">

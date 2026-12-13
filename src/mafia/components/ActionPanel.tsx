@@ -3,11 +3,11 @@ import { Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { HUMAN_ID, MAX_ACTIONS_PER_DAY, MAX_ROUNDS } from "../data";
+import { DAY_LINES, HUMAN_ID, MAX_ACTIONS_PER_DAY } from "../data";
 import { alive, mafiaPartners } from "../engine";
 import { ROLE_LABEL } from "../types";
 import type { GameState, Role } from "../types";
-import type { DayAction } from "../useMafiaGame";
+import { dayLines, type DayAction } from "../useMafiaGame";
 import { FaceArt } from "./FaceArt";
 import { RoleIcon } from "./RoleIcon";
 
@@ -15,9 +15,7 @@ interface Props {
   state: GameState;
   busy: boolean;
   waiting: boolean; // AI 대화 중 "다음" 대기 (이때는 끼어들어 말할 수 있다)
-  watching: boolean; // 지켜보기 중
-  onWatch: () => void;
-  onStopWatch: () => void;
+  myTurn: boolean; // 누가 나에게 말을 걸어 내 답을 기다리는 중
   awaitingHuman: boolean;
   guesses?: Record<number, Role | null>; // 내 직업 추정 메모 (대상 고르기에 표시)
   target: number | null;
@@ -26,10 +24,8 @@ interface Props {
   setTalkTo: (id: number | null) => void;
   setTarget: (id: number | null) => void;
   onNight: (target?: number) => void;
-  onRound: () => void;
   onSend: (t: string, to: number | null) => void;
   onAction: (a: DayAction) => void;
-  onStartVote: () => void;
   onVote: (t: number | null) => void;
   onDefense: (t: string | null) => void;
   onVerdict: (v: boolean) => void;
@@ -52,7 +48,7 @@ const ACTIONS = [
 type ActionKind = (typeof ACTIONS)[number]["kind"];
 const CLAIM_ROLES: Role[] = ["police", "doctor", "soldier", "mafia", "citizen"];
 
-export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWatch, awaitingHuman, guesses = {}, target, partnerAdvice, talkTo, setTalkTo, setTarget, onNight, onRound, onSend, onAction, onStartVote, onVote, onDefense, onVerdict, onRestart }: Props) {
+export function ActionPanel({ state, busy, waiting, myTurn, awaitingHuman, guesses = {}, target, partnerAdvice, talkTo, setTalkTo, setTarget, onNight, onSend, onAction, onVote, onDefense, onVerdict, onRestart }: Props) {
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { if (talkTo !== null) inputRef.current?.focus(); }, [talkTo]);
@@ -190,9 +186,11 @@ export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWat
   }
 
   /* ---------------- 낮 ---------------- */
-  const roundsLeft = MAX_ROUNDS - state.round;
+  const linesUsed = dayLines(state);
+  const talkOver = linesUsed >= DAY_LINES;
   const actionsLeft = MAX_ACTIONS_PER_DAY - state.actionsUsed;
-  const canAct = me.alive && !busy && actionsLeft > 0;
+  const canTalk = me.alive && !talkOver && (!busy || waiting);
+  const canAct = canTalk && actionsLeft > 0;
   const needsTarget = mode !== null && ACTIONS.find((a) => a.kind === mode)?.needTarget;
   const ready = mode === "claim" ? claimRole !== null : mode === "report" ? target !== null && reportResult !== null : target !== null;
   const cancelMode = () => { setMode(null); setClaimRole(null); setReportResult(null); setTarget(null); };
@@ -281,36 +279,19 @@ export function ActionPanel({ state, busy, waiting, watching, onWatch, onStopWat
           ref={inputRef}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder={!me.alive ? "사망하여 발언할 수 없습니다" : talkTo !== null ? `${state.players[talkTo].name}에게 말하기 (모두가 들음)` : busy && waiting ? "끼어들어 말하기..." : "모두에게 발언하기..."}
-          disabled={!me.alive || (busy && !waiting)}
+          placeholder={!me.alive ? "사망하여 발언할 수 없습니다" : talkOver ? "오늘 대화가 끝났습니다" : myTurn ? "나에게 한 말에 답하기..." : talkTo !== null ? `${state.players[talkTo].name}에게 말하기 (모두가 들음)` : "모두에게 발언하기..."}
+          disabled={!canTalk}
           maxLength={200}
         />
-        <Button type="submit" size="icon" disabled={!me.alive || (busy && !waiting) || !text.trim()} aria-label="보내기"><Send className="h-4 w-4" /></Button>
+        <Button type="submit" size="icon" disabled={!canTalk || !text.trim()} aria-label="보내기"><Send className="h-4 w-4" /></Button>
       </form>
-      <p className="text-center text-[11px] text-muted-foreground">
-        {roundsLeft > 1 ? `토론 시간 ${roundsLeft}회 남음 (지켜보기·대화 진행 합산)` : roundsLeft === 1 ? "토론 시간 마지막 1회 · 끝나면 투표" : "토론 시간이 끝났습니다"}
+      <p className={cn("text-center text-[11px]", myTurn ? "font-semibold text-accent" : "text-muted-foreground")}>
+        {talkOver
+          ? "오늘 대화가 끝났습니다. 다음을 누르면 투표로 넘어갑니다."
+          : myTurn
+            ? "나에게 한 말입니다. 답하거나, 다음을 눌러 넘기세요."
+            : `오늘 대화 ${linesUsed}/${DAY_LINES} · 다음을 누르면 이어지고, ${DAY_LINES}마디가 되면 투표`}
       </p>
-      <div className="grid grid-cols-3 gap-1.5">
-        {watching ? (
-          <Button variant="outline" className="h-auto flex-col gap-0 py-1.5" onClick={onStopWatch}>
-            <span className="text-sm font-bold">그만 보기</span>
-            <span className="text-[10px] font-normal opacity-70">지금 대사 후 멈춤</span>
-          </Button>
-        ) : (
-          <Button variant="outline" className="h-auto flex-col gap-0 py-1.5" disabled={busy || roundsLeft <= 0} onClick={onWatch}>
-            <span className="text-sm font-bold">지켜보기</span>
-            <span className="text-[10px] font-normal opacity-70">AI끼리 대화 · 시간 1회</span>
-          </Button>
-        )}
-        <Button variant="secondary" className="h-auto flex-col gap-0 py-1.5" disabled={busy || roundsLeft <= 0} onClick={onRound}>
-          <span className="text-sm font-bold">대화 진행</span>
-          <span className="text-[10px] font-normal opacity-70">나도 참여 · 시간 1회</span>
-        </Button>
-        <Button className="cut h-auto flex-col gap-0 rounded-none py-1.5" disabled={busy} onClick={onStartVote}>
-          <span className="text-sm font-bold">투표 시작</span>
-          <span className="text-[10px] font-normal opacity-80">토론을 끝냄</span>
-        </Button>
-      </div>
     </div>
   );
 }
