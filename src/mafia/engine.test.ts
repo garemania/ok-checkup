@@ -719,6 +719,36 @@ describe("conversation director", () => {
     expect(t.reason).toBe("accused");
   });
 
+  it("lets the person who was named speak next, even without a direct call", async () => {
+    const { nextTurn } = await import("./director");
+    let s = createGame("나");
+    s = addMsg(s, 1, "아까 유나가 한 얘기는 좀 일리가 있었어요.", "day");
+    const t = nextTurn(s)!;
+    expect(t.player.id).toBe(6);
+    expect(t.reason).toBe("mentioned");
+    expect(t.replyTo).toBe(s.log[s.log.length - 1].id);
+  });
+
+  it("waits for me when asked, and moves on when I skip", async () => {
+    const { nextTurn } = await import("./director");
+    let s = createGame("준호");
+    s = addMsg(s, 1, "준호님, 어젯밤 누가 의심됐어요?", "day");
+    expect(nextTurn(s, Math.random, { allowHuman: false })).toBeNull();
+    const t = nextTurn(s, Math.random, { allowHuman: false, skipHuman: true })!;
+    expect(t.player.isHuman).toBe(false);
+    expect(t.player.id).not.toBe(1);
+  });
+
+  it("day discussion counts every spoken line of the day, mine included", async () => {
+    const { dayLines } = await import("./useMafiaGame");
+    let s = { ...createGame("나"), phase: "day" as const };
+    s = addMsg(s, "system", "낮이 밝았습니다.");
+    s = addMsg(s, 1, "안녕");
+    s = addMsg(s, 0, "반가워요");
+    s = addMsg(s, 2, "투표 얘기", "vote");
+    expect(dayLines(s)).toBe(2);
+  });
+
   it("otherwise picks a living AI who did not just speak", async () => {
     const { nextTurn } = await import("./director");
     let s = createGame("나");

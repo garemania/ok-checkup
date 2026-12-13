@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { makeAI, speakLastWords } from "./ai";
 import { nextTurn, openerTurn } from "./director";
-import { AUTO_ADVANCE_MS, HUMAN_ID, playerName, MAX_ACTIONS_PER_DAY, MAX_AUTO_SPEAK_PER_DAY, MAX_ROUNDS, WATCH_LINES } from "./data";
+import { AUTO_ADVANCE_MS, DAY_LINES, HUMAN_ID, playerName, MAX_ACTIONS_PER_DAY, MAX_AUTO_SPEAK_PER_DAY } from "./data";
 import { detectClaims, interpretByRules, noDeathOnNight, normalizeHuman, sanitizeMeaning } from "./context";
 import { addMsg, alive, aliveAI, createGame, finishIfWon, kill, mafiaPartners, me, hasBatchim, nameOf, resolveNight, tallyVerdict, tallyVotes, wasPhrase } from "./engine";
 import { GUESS_ORDER, ROLE_LABEL } from "./types";
@@ -33,6 +33,9 @@ export type DayAction =
   | { kind: "suspect" | "trust" | "ask"; target: number }
   | { kind: "report"; target: number; result: "clean" | "mafia" }
   | { kind: "claim"; role: Role };
+
+/** 오늘 낮에 나온 대사 수 (내 말 포함, 진행 안내 제외) */
+export const dayLines = (s: GameState) => s.log.filter((m) => m.from !== "system" && m.day === s.day && m.phase === "day").length;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -74,9 +77,8 @@ export function useMafiaGame(onError: (msg: string) => void) {
       nextResolver.current = done;
       setWaiting(true);
     });
-  // 지켜보기 중인지, 그만 보기를 눌렀는지
-  const [watching, setWatching] = useState(false);
-  const stopWatchRef = useRef(false);
+  // 누가 나에게 말을 걸어 내 답을 기다리는 중 (입력하거나 "다음"으로 넘긴다)
+  const [myTurn, setMyTurn] = useState(false);
   // 재판 중 사용자의 변론/찬반 입력을 기다리는 장치
   const [awaitingHuman, setAwaitingHuman] = useState(false);
   const humanResolver = useRef<((v: unknown) => void) | null>(null);
@@ -92,7 +94,7 @@ export function useMafiaGame(onError: (msg: string) => void) {
     r?.(v);
   };
   // AI들이 대화하는 도중(다음 대기 중) 사용자가 끼어들어 한 말
-  const interruptRef = useRef<{ text: string; to: number | null } | null>(null);
+  const interruptRef = useRef<{ text: string; to: number | null } | { action: DayAction } | null>(null);
   const advance = useCallback(() => {
     const r = nextResolver.current;
     nextResolver.current = null;
@@ -127,8 +129,7 @@ export function useMafiaGame(onError: (msg: string) => void) {
   const startGame = () => {
     runId.current++;
     interruptRef.current = null;
-    stopWatchRef.current = true;
-    setWatching(false);
+    setMyTurn(false);
     advance();
     resolveHuman(null);
     ref.current = createGame(playerName(settings.nickname));
@@ -184,7 +185,7 @@ export function useMafiaGame(onError: (msg: string) => void) {
       investigate: p ? { actor: p.actor, target: p.target } : null,
     });
     ref.current = after;
-    commit((x) => ({ ...x, lastNightResult: result, phase: "day", round: 0, votes: {}, accused: null, trialStage: null, actionsUsed: 0, autoUsed: 0 }));
+    commit((x) => ({ ...x, lastNightResult: result, phase: "day", votes: {}, accused: null, trialStage: null, actionsUsed: 0, autoUsed: 0 }));
     commit((x) => addMsg(x, "system", `${x.day}일차 낮이 밝았습니다. ${result}`, "day"));
     commit(finishIfWon);
     if (ref.current!.phase === "day") {
@@ -192,10 +193,8 @@ export function useMafiaGame(onError: (msg: string) => void) {
       await waitNext();
       if (!alivePhaseGuard(id)) return;
       const opener = openerTurn(ref.current!);
-      if (opener) {
-        const ok = await converse(id, 1, opener);
-        if (!ok) return;
-      }
+      if (opener && !(await speakTurn(id, opener))) return;
+      if (!(await runDay(id))) return;
     }
     setSpeaking(null);
     setBusy(false);
@@ -212,82 +211,65 @@ export function useMafiaGame(onError: (msg: string) => void) {
 
   /* ---------------- 낮 토론 ---------------- */
 
-  /** 대화 한 묶음: 진행자가 고른 사람이 차례로 말한다 (3~5줄). 버튼 "대화 진행" */
-  /** 대화 진행(나도 참여) 또는 지켜보기(AI끼리). 둘 다 하루 토론 시간(3회)을 쓰고, 다 쓰면 투표로 넘어간다 */
-  const runTalk = async (watch: boolean) => {
-    const s0 = ref.current;
-    if (!s0 || busy || s0.phase !== "day" || s0.round >= MAX_ROUNDS) return;
-    const id = runId.current;
-    setBusy(true);
-    if (watch) {
-      setWatching(true);
-      stopWatchRef.current = false;
+  /** 진행자가 고른 한 사람이 한 줄 말한다. 중단되면 false */
+  const speakTurn = async (id: number, turn: NonNullable<ReturnType<typeof nextTurn>>): Promise<boolean> => {
+    setSpeaking(turn.player.id);
+    let said = await ai().speak(ref.current!, ref.current!.players[turn.player.id], turn.hint);
+    if (!alivePhaseGuard(id)) return false;
+    if (turn.proxy) {
+      // 내 대신 한 말이 직업이나 조사 결과를 밝히면 안전한 오프라인 문장으로 바꾼다
+      const m = interpretByRules(said.text, ref.current!.players, HUMAN_ID);
+      if (m.claim || m.reports) said = await makeAI({ ...settings, mode: "mock" }, () => {}).speak(ref.current!, ref.current!.players[HUMAN_ID], turn.hint);
+      if (!alivePhaseGuard(id)) return false;
     }
-    commit((x) => ({ ...x, round: x.round + 1 }));
-    const lines = watch ? WATCH_LINES : 3 + Math.floor(Math.random() * 3);
-    const ok = await converse(id, lines, undefined, { watch });
-    setWatching(false);
-    if (!ok) return;
     setSpeaking(null);
-    // 토론 시간을 다 쓰면: 마지막 대사를 읽고 넘어가면 투표로
-    if (ref.current!.phase === "day" && ref.current!.round >= MAX_ROUNDS) {
-      await waitLine();
-      if (!alivePhaseGuard(id)) return;
-      if (ref.current!.phase === "day") {
-        commit((x) => addMsg({ ...x, phase: "vote", votes: {} }, "system", "대화 시간이 다 되었습니다. 투표를 시작합니다. 가장 의심되는 사람을 선택하세요.", "vote"));
-      }
-    }
-    setBusy(false);
-  };
-  const runRound = () => runTalk(false);
-
-  /** 진행자가 정한 순서로 n줄 대화. 마지막 줄 뒤에는 멈추지 않는다. 사용자가 끼어들면 그 말을 처리하고 끝낸다. 중단되면 false */
-  const converse = async (
-    id: number,
-    lines: number,
-    first?: ReturnType<typeof nextTurn>,
-    opts: { watch?: boolean } = {},
-  ): Promise<boolean> => {
-    const engine = ai();
-    for (let i = 0; i < lines; i++) {
-      if (!alivePhaseGuard(id)) return false;
-      if (opts.watch && stopWatchRef.current) break;
-      const cur = ref.current!;
-      // 지켜보기에서는 AI들끼리만 대화한다 (내 대사 자동 없음)
-      const allowHuman = !opts.watch && settings.autoSpeak && cur.autoUsed < MAX_AUTO_SPEAK_PER_DAY;
-      const turn = i === 0 && first ? first : nextTurn(cur, Math.random, { allowHuman });
-      if (!turn) break;
-      setSpeaking(turn.player.id);
-      let said = await engine.speak(ref.current!, ref.current!.players[turn.player.id], turn.hint);
-      if (!alivePhaseGuard(id)) return false;
-      if (turn.proxy) {
-        // 내 대신 한 말이 직업이나 조사 결과를 밝히면 안전한 오프라인 문장으로 바꾼다
-        const m = interpretByRules(said.text, ref.current!.players, HUMAN_ID);
-        if (m.claim || m.reports) said = await makeAI({ ...settings, mode: "mock" }, () => {}).speak(ref.current!, ref.current!.players[HUMAN_ID], turn.hint);
-      }
-      setSpeaking(null);
-      commit((x) => {
-        const next = addMsg(x, turn.player.id, said.text, undefined, said.emotion);
-        const log = next.log.slice();
-        log[log.length - 1] = { ...log[log.length - 1], ...(turn.proxy ? { auto: true } : {}), ...(turn.replyTo !== undefined ? { replyTo: turn.replyTo } : {}) };
-        return { ...next, log, autoUsed: turn.proxy ? x.autoUsed + 1 : x.autoUsed };
-      });
-      if (i < lines - 1) {
-        await waitLine();
-        if (!alivePhaseGuard(id)) return false;
-        if (await handleInterrupt(id)) return alivePhaseGuard(id);
-      }
-    }
+    commit((x) => {
+      const next = addMsg(x, turn.player.id, said.text, undefined, said.emotion);
+      const log = next.log.slice();
+      log[log.length - 1] = { ...log[log.length - 1], ...(turn.proxy ? { auto: true } : {}), ...(turn.replyTo !== undefined ? { replyTo: turn.replyTo } : {}) };
+      return { ...next, log, autoUsed: turn.proxy ? x.autoUsed + 1 : x.autoUsed };
+    });
     return true;
   };
 
-  /** 지켜보기: AI들끼리 나누는 대화를 본다 (토론 시간 1회 사용) */
-  const runWatch = () => runTalk(true);
-
-  /** 그만 보기: 지금 대사가 끝나면 지켜보기를 멈춘다 */
-  const stopWatch = () => {
-    stopWatchRef.current = true;
-    advance();
+  /**
+   * 낮 토론: "다음"을 누를 때마다 다음 사람이 한 줄 말한다. 내 말·행동도 끼어들 수 있고,
+   * 오늘 대사가 DAY_LINES개(내 말 포함)가 되면 마지막 대사를 읽고 투표로 넘어간다. 중단되면 false
+   */
+  const runDay = async (id: number): Promise<boolean> => {
+    let skipHuman = false; // 나에게 온 말을 "다음"으로 넘겼으면 다른 사람이 이어 말한다
+    while (ref.current!.phase === "day" && dayLines(ref.current!) < DAY_LINES) {
+      // 내 차례면 자동 넘기기 없이 기다린다
+      if (skipHuman) await waitNext();
+      else await waitLine();
+      setMyTurn(false);
+      if (!alivePhaseGuard(id)) return false;
+      if (await handleInterrupt(id)) {
+        if (!alivePhaseGuard(id)) return false;
+        skipHuman = false;
+        continue;
+      }
+      if (ref.current!.phase !== "day" || dayLines(ref.current!) >= DAY_LINES) break;
+      const cur = ref.current!;
+      const allowHuman = settings.autoSpeak && cur.autoUsed < MAX_AUTO_SPEAK_PER_DAY;
+      const turn = nextTurn(cur, Math.random, { allowHuman, skipHuman });
+      if (!turn) {
+        // 누군가 나에게 말을 걸었다: 직접 답하거나 "다음"으로 넘긴다
+        setMyTurn(true);
+        skipHuman = true;
+        continue;
+      }
+      skipHuman = false;
+      if (!(await speakTurn(id, turn))) return false;
+    }
+    setMyTurn(false);
+    if (ref.current!.phase !== "day") return true;
+    await waitLine();
+    if (!alivePhaseGuard(id)) return false;
+    interruptRef.current = null;
+    if (ref.current!.phase === "day")
+      commit((x) => addMsg({ ...x, phase: "vote", votes: {} }, "system", `오늘 대화가 끝났습니다(${DAY_LINES}마디). 투표를 시작합니다. 가장 의심되는 사람을 선택하세요.`, "vote"));
+    return true;
   };
 
   /** 대기 중 끼어든 말이 있으면 처리한다. 처리했으면 true */
@@ -295,7 +277,8 @@ export function useMafiaGame(onError: (msg: string) => void) {
     const t = interruptRef.current;
     if (!t) return false;
     interruptRef.current = null;
-    await humanSpeaks(id, t.text, t.to);
+    if ("action" in t) await performAction(id, t.action);
+    else await humanSpeaks(id, t.text, t.to);
     return true;
   };
 
@@ -306,6 +289,8 @@ export function useMafiaGame(onError: (msg: string) => void) {
     for (let i = 0; i < items.length; i++) {
       const { player, hint, replyTo } = items[i];
       if (!alivePhaseGuard(id)) return false;
+      const s1 = ref.current!;
+      if (s1.phase === "day" && dayLines(s1) >= DAY_LINES) break; // 오늘 대화가 다 찼다
       setSpeaking(player.id);
       const said = await engine.speak(ref.current!, ref.current!.players[player.id], hint);
       if (!alivePhaseGuard(id)) return false;
@@ -412,7 +397,7 @@ export function useMafiaGame(onError: (msg: string) => void) {
 
   const sendPublic = async (text: string, to: number | null = null) => {
     const s0 = ref.current;
-    if (!s0 || !text.trim() || !s0.players[HUMAN_ID].alive || s0.phase !== "day") return;
+    if (!s0 || !text.trim() || !s0.players[HUMAN_ID].alive || s0.phase !== "day" || dayLines(s0) >= DAY_LINES) return;
     if (busy) {
       // AI들이 대화하는 중 "다음"을 기다리는 동안이면 끼어든다
       if (waiting && !interruptRef.current) {
@@ -432,8 +417,26 @@ export function useMafiaGame(onError: (msg: string) => void) {
   /* ---------------- 낮 행동 (지목 / 옹호 / 추궁 / 직업 주장) ---------------- */
   const doAction = async (a: DayAction) => {
     const s0 = ref.current;
-    if (!s0 || busy || s0.phase !== "day" || !s0.players[HUMAN_ID].alive || s0.actionsUsed >= MAX_ACTIONS_PER_DAY) return;
+    if (!s0 || s0.phase !== "day" || !s0.players[HUMAN_ID].alive || s0.actionsUsed >= MAX_ACTIONS_PER_DAY || dayLines(s0) >= DAY_LINES) return;
+    if (busy) {
+      // 대화 중 "다음"을 기다리는 동안이면 끼어든다
+      if (waiting && !interruptRef.current) {
+        interruptRef.current = { action: a };
+        advance();
+      }
+      return;
+    }
     const id = runId.current;
+    setBusy(true);
+    const ok = await performAction(id, a);
+    if (!ok) return;
+    setSpeaking(null);
+    setBusy(false);
+  };
+
+  /** 낮 행동을 공개 발언으로 남기고 해당 사람들이 반응한다. 중단되면 false */
+  const performAction = async (id: number, a: DayAction): Promise<boolean> => {
+    const s0 = ref.current!;
     const me0 = s0.players[HUMAN_ID].name;
     const shuffled = (excl: number[]) => aliveAI(s0).filter((p) => !excl.includes(p.id)).sort(() => Math.random() - 0.5);
     let text: string;
@@ -476,22 +479,13 @@ export function useMafiaGame(onError: (msg: string) => void) {
         reports: [{ target: a.target, result: a.result }],
         summary: `경찰 주장, ${s0.players[a.target].name}을(를) 조사해 "${a.result === "mafia" ? "마피아" : "마피아 아님"}"으로 보고`,
       });
-    setBusy(true);
-    const ok = await respond(id, items);
-    if (!ok) return;
-    setSpeaking(null);
-    setBusy(false);
+    return respond(id, items);
   };
 
   /* ---------------- 투표 ---------------- */
-  const startVote = () => {
-    const s = ref.current;
-    if (!s || busy || s.phase !== "day") return;
-    commit((x) => addMsg({ ...x, phase: "vote", votes: {} }, "system", "투표 시간입니다. 가장 의심되는 사람을 선택하세요.", "vote"));
-  };
 
   const goNight = () =>
-    commit((x) => addMsg({ ...x, phase: "night", day: x.day + 1, round: 0, votes: {}, accused: null, trialStage: null, actionsUsed: 0, autoUsed: 0 }, "system", `${x.day + 1}일차 밤이 되었습니다.`, "night"));
+    commit((x) => addMsg({ ...x, phase: "night", day: x.day + 1, votes: {}, accused: null, trialStage: null, actionsUsed: 0, autoUsed: 0 }, "system", `${x.day + 1}일차 밤이 되었습니다.`, "night"));
 
   /** 최후의 변론 -> 찬반 투표 -> (처형 시) 유언. 중단되면 false */
   const runTrial = async (id: number, accusedId: number): Promise<boolean> => {
@@ -597,7 +591,7 @@ export function useMafiaGame(onError: (msg: string) => void) {
   };
 
   return {
-    guesses, cycleGuess, waiting, advance, watching, runWatch, stopWatch, toggleAutoAdvance: () => {
+    guesses, cycleGuess, waiting, advance, myTurn, toggleAutoAdvance: () => {
       const on = !settingsRef.current.autoAdvance;
       setSettings({ ...settingsRef.current, autoAdvance: on });
       settingsRef.current = { ...settingsRef.current, autoAdvance: on };
@@ -614,7 +608,7 @@ export function useMafiaGame(onError: (msg: string) => void) {
         autoTimer.current = null;
       }
     }, awaitingHuman, submitDefense: (t: string | null) => resolveHuman(t), submitVerdict: (v: boolean) => resolveHuman(v), doAction, settings, setSettings, errors, clearErrors: () => setErrors([]), state, busy, speaking,
-    startGame, quit, runNight, runRound, sendPublic, startVote, runVote,
+    startGame, quit, runNight, sendPublic, runVote,
     ...helpers,
   };
 }

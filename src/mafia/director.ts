@@ -11,7 +11,7 @@ import type { ChatMsg, GameState, Player } from "./types";
 export interface Turn {
   player: Player;
   hint: string;
-  reason: "opener" | "addressed" | "accused" | "free";
+  reason: "opener" | "addressed" | "accused" | "mentioned" | "free";
   proxy?: boolean; // 사람 플레이어 대신 자동으로 하는 말
   replyTo?: number; // 답하는 대상 메시지 id
 }
@@ -58,7 +58,23 @@ export function openerTurn(s: GameState, rng = Math.random): Turn | null {
   };
 }
 
-export function nextTurn(s: GameState, rng = Math.random, opts: { allowHuman?: boolean } = {}): Turn | null {
+/** 말 속에서 이름이 처음 나오는 살아 있는 다른 사람 (말한 사람 제외). "서연님이", "태오 말은"처럼 조사가 붙어도 된다 */
+export function mentionedIn(s: GameState, m: ChatMsg): Player | null {
+  if (m.from === "system") return null;
+  let best: { p: Player; at: number } | null = null;
+  for (const p of s.players) {
+    if (p.id === m.from || !p.alive) continue;
+    const esc = p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const hit = new RegExp(`(?<![가-힣])${esc}`).exec(m.text);
+    if (hit && (best === null || hit.index < best.at)) best = { p, at: hit.index };
+  }
+  return best ? best.p : null;
+}
+
+/**
+ * skipHuman: 나에게 온 말을 내가 "다음"으로 넘긴 경우. 나를 기다리지 않고 다른 사람이 말한다
+ */
+export function nextTurn(s: GameState, rng = Math.random, opts: { allowHuman?: boolean; skipHuman?: boolean } = {}): Turn | null {
   const alive = s.players.filter((p) => p.alive && !p.isHuman);
   if (!alive.length) return null;
   const human = s.players[HUMAN_ID];
@@ -100,7 +116,7 @@ export function nextTurn(s: GameState, rng = Math.random, opts: { allowHuman?: b
         if (!partner.isHuman) return { player: partner, reason: "addressed", replyTo: last.id, hint };
         // 사람 플레이어에게 물었으면: 자동 대사가 남아 있으면 대신 답하고, 아니면 여기서 멈춰 직접 답하게 한다
         if (humanOk) return { player: partner, reason: "addressed", proxy: true, replyTo: last.id, hint: proxyHint(s, hint) };
-        return null;
+        if (!opts.skipHuman) return null;
       }
     }
   }
@@ -134,6 +150,14 @@ export function nextTurn(s: GameState, rng = Math.random, opts: { allowHuman?: b
       if (accused && !recent.includes(accused.id)) {
         return { player: accused, reason: "accused", replyTo: last.id, hint: `[지목] ${who}가 방금 당신을 의심했습니다: "${last.text}" 근거를 들어 반박하거나 해명하세요. 짧게.` };
       }
+    }
+    // 누군가의 이름이 나오면 그 사람이 이어서 말한다
+    const named = mentionedIn(s, last);
+    if (named && !named.isHuman) {
+      return { player: named, reason: "mentioned", replyTo: last.id, hint: `[언급] ${who}가 방금 당신을 언급했습니다: "${last.text}" 그 말에 대한 당신의 생각을 짧게 말하세요. 동의하든 반박하든 분명하게.` };
+    }
+    if (named && named.isHuman && humanOk && last.from !== HUMAN_ID) {
+      return { player: human, reason: "mentioned", proxy: true, replyTo: last.id, hint: proxyHint(s, `[언급] ${who}가 방금 당신을 언급했습니다: "${last.text}" 그 말에 대한 생각을 짧게 말하세요.`) };
     }
   }
 
