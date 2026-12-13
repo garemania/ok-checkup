@@ -1,5 +1,6 @@
 import { HUMAN_ID, TALKATIVENESS } from "./data";
-import { addresseeOf } from "./context";
+import { addresseeOf, interpretByRules } from "./context";
+import { roleMoves, type Move } from "./strategy";
 import type { ChatMsg, GameState, Player } from "./types";
 
 /**
@@ -11,7 +12,8 @@ import type { ChatMsg, GameState, Player } from "./types";
 export interface Turn {
   player: Player;
   hint: string;
-  reason: "opener" | "addressed" | "accused" | "mentioned" | "free";
+  reason: "opener" | "addressed" | "accused" | "mentioned" | "report" | "move" | "free";
+  move?: Move; // 직업에 따른 한 수 (경찰 공개, 사칭, 보호 요청 등)
   proxy?: boolean; // 사람 플레이어 대신 자동으로 하는 말
   replyTo?: number; // 답하는 대상 메시지 id
 }
@@ -132,6 +134,33 @@ export function nextTurn(s: GameState, rng = Math.random, opts: { allowHuman?: b
     };
   }
 
+  // 방금 누가 조사 결과를 공개했으면 조사 대상이 먼저 반응한다
+  if (last && last.from !== "system") {
+    const mm = last.meaning ?? interpretByRules(last.text, s.players, last.from);
+    const r = mm.reports?.[0];
+    if (r && r.target !== last.from) {
+      const t = s.players[r.target];
+      const who = label(s, last);
+      const verdict = r.result === "mafia" ? "마피아" : "마피아 아님(시민 쪽)";
+      const hint = `[조사보고:${t.id}:${r.result}] ${who}가 경찰이라며 당신을 조사한 결과 "${verdict}"라고 공개했습니다: "${last.text}" 당신이 조사 대상입니다. [비공개 정보]의 당신의 실제 직업과 이 보고가 맞는지 따져 반응하세요.`;
+      // 같은 사람이 같은 결과를 다시 말한 것이면 새 보고가 아니다
+      const repeated = s.log.some((m) => m.id < last.id && m.from === last.from && m.from !== "system" && (m.meaning ?? interpretByRules(m.text, s.players, m.from)).reports?.some((x) => x.target === r.target && x.result === r.result));
+      if (t.alive && !repeated) {
+        if (!t.isHuman) return { player: t, reason: "report", replyTo: last.id, hint };
+        if (humanOk) return { player: t, reason: "report", proxy: true, replyTo: last.id, hint: proxyHint(s, hint) };
+        if (!opts.skipHuman) return null;
+      }
+    }
+  }
+
+  // 판을 움직이는 급한 한 수 (진짜 경찰의 반박, 마피아의 맞사칭, 마피아를 찾은 경찰의 공개)
+  const moves = roleMoves(s, rng).filter((m) => m.player.id !== last?.from);
+  const urgent = moves.filter((m) => m.weight >= 3);
+  if (urgent.length && (urgent.some((m) => m.weight >= 5) || rng() < 0.7)) {
+    const mv = weightedPick(urgent, (m) => m.weight, rng);
+    return { player: mv.player, reason: "move", move: mv, hint: mv.hint };
+  }
+
   if (last && !pingPong) {
     const who = label(s, last);
     const to = addresseeOf(s, last);
@@ -152,13 +181,21 @@ export function nextTurn(s: GameState, rng = Math.random, opts: { allowHuman?: b
       }
     }
     // 누군가의 이름이 나오면 그 사람이 이어서 말한다
-    const named = mentionedIn(s, last);
+    // (둘이 이미 네 마디 넘게 주고받았으면 언급만으로는 다시 받아치지 않는다)
+    const named = pairLen < 4 || !(pairA === null || [pairA, pairB].includes(mentionedIn(s, last)?.id ?? -1)) ? mentionedIn(s, last) : null;
     if (named && !named.isHuman) {
       return { player: named, reason: "mentioned", replyTo: last.id, hint: `[언급] ${who}가 방금 당신을 언급했습니다: "${last.text}" 그 말에 대한 당신의 생각을 짧게 말하세요. 동의하든 반박하든 분명하게.` };
     }
     if (named && named.isHuman && humanOk && last.from !== HUMAN_ID) {
       return { player: human, reason: "mentioned", proxy: true, replyTo: last.id, hint: proxyHint(s, `[언급] ${who}가 방금 당신을 언급했습니다: "${last.text}" 그 말에 대한 생각을 짧게 말하세요.`) };
     }
+  }
+
+  // 가끔은 직업에 따른 한 수를 둔다 (경찰 보고, 사칭 이어가기, 의사에게 보호 요청 등)
+  const calm = moves.filter((m) => m.weight < 3 && !loopPair.includes(m.player.id) && !recent.includes(m.player.id));
+  if (calm.length && rng() < 0.35) {
+    const mv = weightedPick(calm, (m) => m.weight, rng);
+    return { player: mv.player, reason: "move", move: mv, hint: mv.hint };
   }
 
   const spokenToday = (id: number) => talk.filter((m) => m.from === id).length;

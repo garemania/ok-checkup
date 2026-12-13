@@ -97,7 +97,9 @@ export function transcriptFor(s: GameState, viewer: Player, limit = 40): string 
 }
 
 // 1인칭 직업 주장. 어미가 없어도 되지만 "시민을 믿어"(조사)나 "시민 아니야"(부정)는 제외
-const CLAIM_RE = /(?:저는|제가|저|난|나는|내가|나)\s*(경찰|의사|군인|마피아|시민)(?:(?:입니다|이에요|예요|이야|이다|임|이라고|라고|이고|인데|이니까|이라서|라서|야|다|돼|되)|(?![가-힣])(?!\s*(?:아니|아님)))/;
+const CLAIM_RE = /(?<![가-힣])(?:저는|제가|저|난|나는|내가|나)\s*(경찰|의사|군인|마피아|시민)(?:(?:입니다|이에요|예요|이야|이다|임|이라고|라고|이고|인데|이니까|이라서|라서|야|다|돼|되)|(?![가-힣])(?!\s*(?:아니|아님)))/;
+// "경찰은 나야", "진짜 경찰은 저예요"처럼 뒤집어 말한 직업 주장
+const CLAIM_REV_RE = /(경찰|의사|군인|마피아|시민)은\s*(?:바로\s*)?(?:나|저)(?:야|다|예요|이에요|입니다|라고|라니까)/;
 const ROLE_BY_LABEL: Record<string, Role> = { 경찰: "police", 의사: "doctor", 군인: "soldier", 마피아: "mafia", 시민: "citizen" };
 
 // 조사 보고임을 알려주는 단서
@@ -127,7 +129,7 @@ const GENERIC_RE = /(능력|할\s*수\s*있|할\s*수\s*없|가능하|가능해|
  * 자기 직업을 밝히는 말(나/저 + 직업)과 본인이 실제로 한 행동만 남긴다. (LLM 해석 결과에도 적용)
  */
 export function sanitizeMeaning(text: string, meaning: Meaning): Meaning {
-  const firstPerson = FIRST_PERSON_RE.test(text);
+  const firstPerson = FIRST_PERSON_RE.test(text) || CLAIM_REV_RE.test(text);
   const generic = GENERIC_RE.test(text);
   const out: Meaning = { ...meaning };
   if (out.claim && generic && !firstPerson) out.claim = undefined;
@@ -140,7 +142,7 @@ export function sanitizeMeaning(text: string, meaning: Meaning): Meaning {
 
 export function interpretByRules(text: string, players: Player[], speaker: number, isPoliceClaimer = false, isDoctorClaimer = false): Meaning {
   const norm = normalizeHuman(text, players).text;
-  const hit = norm.match(CLAIM_RE);
+  const hit = norm.match(CLAIM_RE) ?? norm.match(CLAIM_REV_RE);
   const claim = hit ? ROLE_BY_LABEL[hit[1]] : undefined;
   const found = players
     .filter((q) => q.id !== speaker)
