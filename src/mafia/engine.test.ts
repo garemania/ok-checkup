@@ -1428,3 +1428,31 @@ describe("claim parsing", () => {
     expect(interpretByRules("잠깐만요, 진짜 경찰은 저예요.", s.players, 1).claim).toBe("police");
   });
 });
+
+describe("no suspicion for being quiet", () => {
+  it("flags blaming someone for talking little, not a quiet night", async () => {
+    const { blamesSilence, ruleViolations } = await import("./context");
+    for (const t of ["민재님은 왜 조용하시죠?", "말 안 하는 사람이 제일 수상해.", "첫날이니까 말 아끼는 사람부터 본다.", "하은은 발언이 거의 없잖아.", "도윤은 계속 침묵하네."])
+      expect(blamesSilence(t)).toBe(true);
+    for (const t of ["첫 밤은 조용히 지나갔네요.", "조용한 밤이었네.", "첫 밤은 조용했네. 일단 한마디씩 해 보자.", "서연님 말이 앞뒤가 안 맞아요."])
+      expect(blamesSilence(t)).toBe(false);
+    expect(ruleViolations("태오는 왜 조용해? 수상하다.").join(" ")).toContain("조용");
+  });
+
+  it("offline lines never blame silence", async () => {
+    const { blamesSilence } = await import("./context");
+    const { nextTurn, openerTurn } = await import("./director");
+    const ai = makeAI(DEFAULT_SETTINGS, () => {});
+    for (let k = 0; k < 4; k++) {
+      let s: GameState = { ...createGame("준호"), phase: "day", lastNightResult: "첫 밤은 조용히 지나갔습니다." };
+      const op = openerTurn(s)!;
+      s = addMsg(s, op.player.id, (await ai.speak(s, op.player, op.hint)).text, "day");
+      for (let i = 0; i < 9; i++) {
+        const t = nextTurn(s, Math.random, { skipHuman: true })!;
+        const said = await ai.speak(s, t.player, t.hint);
+        expect(blamesSilence(said.text), said.text).toBe(false);
+        s = addMsg(s, t.player.id, said.text, "day");
+      }
+    }
+  }, 60000);
+});

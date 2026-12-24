@@ -421,6 +421,12 @@ export function deniesRevealedRole(text: string, role: Role): boolean {
 }
 
 /** 규칙에 어긋나는 말 (첫 밤의 의사 보호, 첫 밤의 조사 불가 등). 문제가 있으면 설명을 돌려준다 */
+/** 말을 안 했다는(조용하다는) 이유로 의심하는 말인지. "조용한 밤"처럼 밤 이야기는 제외 */
+export function blamesSilence(text: string): boolean {
+  const t = text.replace(/조용(?:히|한|했)?\s*(?:지나간|지나갔|밤|하루)/g, "");
+  return /(조용(?:하|한|히\s*있|해)|말(?:이|을)?\s*(?:없|적|안\s*하|안\s*해|아끼)|말수(?:가)?\s*적|침묵|입\s*(?:다물|닫)|발언(?:이)?\s*(?:없|적|거의\s*없))/.test(t);
+}
+
 export function ruleViolations(text: string): string[] {
   const out: string[] = [];
   const firstNight = /(첫\s*밤|첫날\s*밤|첫\s*날\s*밤|1일차\s*밤|첫\s*밤에)/;
@@ -432,6 +438,8 @@ export function ruleViolations(text: string): string[] {
     out.push('"기록", "상황판" 같은 게임 밖의 말을 쓰지 마세요. 게임 속 사람처럼 "어제 투표에서", "아까 ○○가 한 말"처럼 말하세요.');
   if (/마피아(?:가|는)?\s*시민(?:\s*팀)?(?:을|만|들을)?\s*(?:노리|죽이|공격)|마피아(?:가|는)?\s*(?:노리는|노린|죽이는|죽인|공격하는)\s*(?:사람|건|게|대상|쪽)[^.!?]{0,15}시민/.test(text))
     out.push("마피아가 시민 팀을 노리는 건 당연합니다. 당연한 말 대신, 누가 왜 그 사람을 노렸을지(그 사람이 무엇을 주장하거나 누구를 의심했는지) 같은 의미 있는 추리를 하세요.");
+  if (blamesSilence(text))
+    out.push("말이 적거나 조용하다는 것은 의심의 근거가 아닙니다. 누가 말을 안 했다는 이유로 의심하거나 몰아가지 말고, 실제로 한 말·투표·주장의 모순을 근거로 대세요.");
   return out;
 }
 
