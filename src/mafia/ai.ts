@@ -161,6 +161,7 @@ const RULEBOOK = `[게임 규칙 전체]
  - 질문을 받으면 첫 문장에서 바로 답한다(예/아니오, 이유, 누구인지). 모르면 모른다고 분명히 말한다. 질문에 질문으로 답하거나 다른 사람 얘기로 넘기지 않는다. 다른 사람끼리의 질문에도 답이 안 나왔다면 대신 끼어들어 흐리지 말고 답을 기다리거나 그 질문을 정확히 짚는다.
  - 겉도는 말("정리하자", "지켜보자", "시간만 간다")만 하지 않는다. 누구를, 왜(어떤 말·투표·주장 때문에) 의심하거나 믿는지 구체적으로 말한다.
  - "○○가 나를 몰았다/의심했다/찍었다"처럼 과거 일을 말할 때는 실제로 있었던 일만 말한다([지금까지 일어난 일]의 의심·지목·투표 목록 기준). 없었던 일을 지어내지 않는다.
+ - 말이 적거나 조용하다는 것은 근거가 아니다. "왜 조용하냐", "말 안 하는 사람이 수상하다", "말 아끼는 사람부터 본다"처럼 발언 양으로 의심하거나 몰아가지 않는다. 실제로 한 말, 투표, 주장만 근거로 삼는다.
  - 같은 사람에게 같은 내용으로 다시 추궁하지 않는다. 이미 물었고 답이 나왔으면, 그 답을 평가하거나 새 근거를 대거나 다른 이야기로 넘어간다.
  - 누가 정보를 공개했다는 이유만으로 의심하지 않는다. 주장이 공개된 사실과 맞으면 일단 그럴듯하게 받아들이고, 반박할 근거(맞서는 주장, 사실과의 모순)가 있을 때만 의심한다. 말을 했다고 몰아가지 말고, 같은 사람을 근거 없이 계속 몰아붙이지 않는다.
 8. 목표와 정보: 시민 팀(경찰, 의사, 군인, 시민)은 마피아를 모두 찾아 처형해야 이긴다. 마피아는 정체를 숨기고 시민 팀을 줄여 수가 같아지면 이긴다. 다른 사람의 직업은 아무도 모른다(마피아끼리만 서로 안다). AI든 사람이든 모두 같은 조건이니, 직업을 아는 척하지 말고 대화와 사실로 추리한다.
@@ -178,7 +179,7 @@ function privateKnowledge(s: GameState, p: Player): string {
   if (p.role === "mafia") {
     const partners = mafiaPartners(s, p.id);
     lines.push(`마피아 동료: ${partners.map((x) => `${x.name}(${x.alive ? "생존" : "사망"})`).join(", ") || "없음"}`);
-    lines.push("당신은 시민 편인 척 연기해야 합니다. 동료를 직접적으로 감싸면 들키니 자연스럽게 행동하세요. 필요하면 경찰/의사를 사칭해도 됩니다.");
+    lines.push("당신은 시민 편인 척 연기해야 합니다. 동료를 직접적으로 감싸면 들키니 자연스럽게 행동하세요. 필요하면 경찰/의사를 사칭해도 됩니다. 진짜 경찰이 나서면 당신(또는 동료 한 명)이 \"내가 진짜 경찰\"이라고 맞서며 그 사람을 마피아로 모는 것이 강한 수입니다. 사칭했다면 끝까지 진짜 경찰처럼 행동하세요(조사 결과 발표, 의사에게 보호 요청).");
   }
   if (p.role === "police") {
     const rec = s.policeLog[p.id] ?? [];
@@ -187,7 +188,7 @@ function privateKnowledge(s: GameState, p: Player): string {
         ? "조사 결과: " + rec.map((r) => `${r.day}일차 밤 ${nameOf(s, r.target)}=${r.isMafia ? "마피아" : "마피아 아님"}`).join(", ")
         : "아직 조사 결과 없음",
     );
-    lines.push("조사 결과 \"마피아 아님\"은 대화에서 \"시민 쪽\"이라고 보고할 수 있습니다. 정체를 밝히면 마피아의 표적이 됩니다. 언제 공개할지 전략적으로 판단하세요. 다른 사람이 경찰을 주장하면 그 사람은 가짜입니다.");
+    lines.push("조사 결과 \"마피아 아님\"은 대화에서 \"시민 쪽\"이라고 보고할 수 있습니다. 정체를 밝히면 마피아의 표적이 되지만, 마피아를 찾았다면 숨기지 말고 공개해 그 사람에게 표를 모으세요. 경찰임을 밝힌 뒤에는 의사에게 밤에 지켜 달라고 부탁하고, 매일 새 조사 결과를 알리며 사람들을 설득하세요. 다른 사람이 경찰을 주장하면 그 사람은 가짜이니 즉시 반박하세요.");
   }
   if (p.role === "doctor") lines.push("정체를 밝히면 마피아의 표적이 됩니다. 전략적으로 판단하세요.");
   if (p.role === "soldier") lines.push(`당신은 마피아의 습격을 한 번 버텨냅니다(방어 ${p.shield ? "남음" : "이미 소진"}). 정체를 숨기고 시민을 도우세요.`);
@@ -464,7 +465,7 @@ function taeoLine(kind: "reply" | "police" | "accused" | "first" | "suspect", tn
     reply: ["그 말은 일리 있다. 근거를 더 대봐.", "난 좀 다르게 본다. 투표 때 가려지겠지.", "일단 들었다. 네 말이 맞는지는 지켜본다."],
     police: [`내가 경찰이다. 조사했더니 ${extra}이(가) 마피아다. 오늘 표는 ${extra}한테 몰아.`],
     accused: ["날 의심하는 근거부터 대. 없으면 그냥 몰아가는 거잖아.", `나한테 화살 돌리지 마. 난 ${tn} 쪽이 더 이상하다.`],
-    first: ["일단 한 명씩 입장부터 말해. 난 아직 의심할 근거는 없다.", "첫날이니까 말 아끼는 사람부터 본다. 다들 한마디씩 해."],
+    first: ["일단 한 명씩 입장부터 말해. 난 아직 의심할 근거는 없다.", "첫날이라 단서가 적다. 이상한 말 나오면 바로 짚는다."],
     suspect: [`${tn}, 아까 한 말 설명해봐. 영 석연치 않다.`, `내 표는 ${tn}한테 간다. 반박할 사람?`, `${tn} 발언이 계속 겉돌아. 난 의심한다.`],
   }[kind];
   return pick(L);
@@ -477,6 +478,11 @@ function makeMockAI(): AI {
       const sc = suspicion(s, p);
       const target = top(sc);
       const tn = target !== null ? nameOf(s, target) : "누군가";
+      // 직업에 따른 한 수(경찰 공개·사칭·보호 요청): 준비된 예시 대사를 그대로 쓴다
+      if (hint?.startsWith("[전략:")) {
+        const at = hint.lastIndexOf('예: "');
+        if (at >= 0) return hint.slice(at + 4, hint.endsWith('"') ? -1 : undefined);
+      }
       if (hint?.startsWith("[대리]")) {
         // 사람 플레이어 대신 하는 말: 직업·조사 결과는 절대 말하지 않는다
         const name = target !== null ? nameOf(s, target) : "다른 분";
@@ -501,7 +507,7 @@ function makeMockAI(): AI {
           `${name}님, 아까 한 말 조금만 더 설명해 주실래요?`,
           "지금까지 얘기 들어 보니 아직은 판단을 아껴 둘게요.",
           `${name}님은 말이 계속 바뀌는 것 같아요.`,
-          "조용한 분들 얘기도 좀 듣고 싶네요.",
+          "다들 생각을 하나씩 말해 주시면 좋겠어요.",
         ]);
       }
       const taeo = p.name === "태오";
@@ -567,6 +573,19 @@ function makeMockAI(): AI {
         if (claimed[1] === "경찰" && p.role === "police") return informal ? "경찰은 나야. 저 사람은 가짜다." : "경찰은 저입니다. 저분은 가짜예요.";
         if (claimed[1] === "경찰") return pick(informal ? ["경찰이라고? 누구를 조사했는지부터 말해 봐.", "경찰이라면 조사 결과를 공개해야지. 안 하면 못 믿는다."] : ["경찰이시라면 누구를 조사했는지 말씀해 주세요.", "경찰이 맞다면 조사 결과를 공개해 주셔야 믿을 수 있어요."]);
       }
+      // 경찰이라고 나선 사람(진짜든 사칭이든)이 의심받거나 언급되면 자기 보고를 밀어붙인다
+      const formal0 = !/(반말|털털|가벼운|단호)/.test(p.speech);
+      const myClaim0 = detectClaims(s)[p.id];
+      const insistedToday = s.log.some((m) => m.from === p.id && m.day === s.day && /진짜 경찰/.test(m.text));
+      if (myClaim0 === "police" && !insistedToday && (hint?.startsWith("[언급]") || hint?.startsWith("[지목]"))) {
+        const rival0 = s.players.find((x) => x.id !== p.id && x.alive && detectClaims(s)[x.id] === "police");
+        const mineRep0 = detectReports(s).filter((r) => r.by === p.id && s.players[r.target].alive).pop();
+        const repTxt = mineRep0 ? `${nameOf(s, mineRep0.target)}${formal0 ? "님" : ""}${mineRep0.result === "mafia" ? (formal0 ? "은 마피아예요" : "는 마피아다") : (formal0 ? "은 마피아가 아니에요" : "는 마피아 아니다")}` : "";
+        const rivalTxt = rival0 ? (formal0 ? `${rival0.name}님이 가짜예요. ` : `${rival0.name}가 가짜다. `) : "";
+        return formal0
+          ? `제가 진짜 경찰이에요. ${rivalTxt}${repTxt ? `제 조사대로 ${repTxt}.` : "제 조사 결과를 믿어 주세요."}`
+          : `내가 진짜 경찰이다. ${rivalTxt}${repTxt ? `내 조사대로 ${repTxt}.` : "내 결과 믿어."}`;
+      }
       if (hint?.startsWith("[지목]")) {
         return pick(informal
           ? ["나를 지목해? 근거부터 대 봐. 난 아니야.", "왜 나야? 그쪽이 더 수상한데."]
@@ -586,7 +605,6 @@ function makeMockAI(): AI {
           : ["그 말이 사실인지 지켜보겠습니다. 거짓이라면 곧 드러나겠죠.", "직업을 밝히셨군요. 믿을 근거가 더 필요합니다."]);
       }
       const accusedMe = s.log.slice(-8).some((m) => m.from !== "system" && m.from !== p.id && m.text.includes(p.name) && /(의심|마피아|수상)/.test(m.text) && !TRUST_RE.test(m.text));
-      const rec = (s.policeLog[p.id] ?? []).filter((r) => r.isMafia && s.players[r.target].alive);
       const formal = !/(반말|털털|가벼운|단호)/.test(p.speech);
       if (hint?.includes("플레이어") && !hint.startsWith("[")) {
         if (taeo) return taeoLine("reply", tn);
@@ -594,14 +612,17 @@ function makeMockAI(): AI {
           ? ["말씀 잘 들었어요. 좀 더 지켜볼게요.", `${s.players[HUMAN_ID].name}님 의견도 일리가 있네요.`, "그 부분은 저도 신경 쓰였어요."]
           : ["오, 그 얘기 일리 있네.", "음… 난 좀 다르게 봤는데.", "그건 좀 더 따져봐야겠다."]);
       }
-      if (p.role === "police" && rec.length && s.day >= 2 && Math.random() < 0.7) {
-        if (taeo) return taeoLine("police", tn, nameOf(s, rec[0].target));
-        return `제가 경찰입니다. 조사해보니 ${nameOf(s, rec[0].target)}님이 마피아예요. 오늘 투표는 그분으로 갑시다.`;
+      // 경찰의 정체 공개와 조사 보고는 대화 진행자가 정하는 "한 수"(strategy.ts)로 한다
+      if (myClaim0 === "police" && (accusedMe || hint?.startsWith("[언급]"))) {
+        // 경찰이라고 나선 뒤에는 "저는 시민"처럼 주장과 어긋나는 말을 하지 않는다
+        return pick(formal
+          ? ["제 조사 결과는 바뀌지 않아요. 흔들리지 마시고 오늘 투표로 확인해요.", "저를 의심하셔도 좋아요. 다만 제 보고가 틀렸다는 근거부터 대 주세요.", "오늘 밤 제가 죽으면 그게 제가 진짜였다는 증거일 거예요."]
+          : ["내 조사 결과는 안 바뀐다. 투표로 확인해.", "날 의심해도 돼. 근데 내 보고가 틀렸다는 근거부터 대.", "오늘 밤 내가 죽으면 그게 내가 진짜였다는 증거다."]);
       }
       if (taeo && accusedMe && !hint?.startsWith("[응답]")) return taeoLine("accused", tn);
       if (accusedMe && !hint?.startsWith("[응답]")) return pick(formal
-        ? ["저를 의심하시는 건 근거가 부족해 보여요. 오히려 제가 보기엔 " + tn + "님이 수상합니다.", "억울하네요. 저는 시민입니다. 차라리 " + tn + "님을 보세요.", "제 어느 말이 수상했는지 짚어 주세요. 해명할게요.", "저를 몰아가는 흐름이 오히려 이상해요. " + tn + "님은 왜 조용하시죠?"]
-        : ["나 의심하는 건 좀 억울한데? 난 " + tn + " 쪽이 더 수상해.", "어허, 날 몰아가지 마. " + tn + " 좀 봐.", "내 말 중에 뭐가 걸렸는지 말해 봐. 해명할게.", "날 몰아가는 게 더 수상하다. " + tn + "는 왜 조용해?"]);
+        ? ["저를 의심하시는 건 근거가 부족해 보여요. 오히려 제가 보기엔 " + tn + "님이 수상합니다.", "억울하네요. 저는 시민입니다. 차라리 " + tn + "님을 보세요.", "제 어느 말이 수상했는지 짚어 주세요. 해명할게요.", "저를 몰아가는 흐름이 오히려 이상해요. " + tn + "님은 아까 그 말에 어떻게 답하실 건가요?"]
+        : ["나 의심하는 건 좀 억울한데? 난 " + tn + " 쪽이 더 수상해.", "어허, 날 몰아가지 마. " + tn + " 좀 봐.", "내 말 중에 뭐가 걸렸는지 말해 봐. 해명할게.", "날 몰아가는 게 더 수상하다. " + tn + "는 아까 한 말부터 설명해 봐."]);
       if (hint?.startsWith("[시작]")) {
         // 토론의 첫 마디: 밤 결과는 이 사람만 짧게 언급
         const victim = s.players.find((x) => x.death?.day === s.day && x.death.cause === "killed");

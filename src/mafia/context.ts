@@ -97,7 +97,9 @@ export function transcriptFor(s: GameState, viewer: Player, limit = 40): string 
 }
 
 // 1인칭 직업 주장. 어미가 없어도 되지만 "시민을 믿어"(조사)나 "시민 아니야"(부정)는 제외
-const CLAIM_RE = /(?:저는|제가|저|난|나는|내가|나)\s*(경찰|의사|군인|마피아|시민)(?:(?:입니다|이에요|예요|이야|이다|임|이라고|라고|이고|인데|이니까|이라서|라서|야|다|돼|되)|(?![가-힣])(?!\s*(?:아니|아님)))/;
+const CLAIM_RE = /(?<![가-힣])(?:저는|제가|저|난|나는|내가|나)\s*(경찰|의사|군인|마피아|시민)(?:(?:입니다|이에요|예요|이야|이다|임|이라고|라고|이고|인데|이니까|이라서|라서|야|다|돼|되)|(?![가-힣])(?!\s*(?:아니|아님)))/;
+// "경찰은 나야", "진짜 경찰은 저예요"처럼 뒤집어 말한 직업 주장
+const CLAIM_REV_RE = /(경찰|의사|군인|마피아|시민)은\s*(?:바로\s*)?(?:나|저)(?:야|다|예요|이에요|입니다|라고|라니까)/;
 const ROLE_BY_LABEL: Record<string, Role> = { 경찰: "police", 의사: "doctor", 군인: "soldier", 마피아: "mafia", 시민: "citizen" };
 
 // 조사 보고임을 알려주는 단서
@@ -127,7 +129,7 @@ const GENERIC_RE = /(능력|할\s*수\s*있|할\s*수\s*없|가능하|가능해|
  * 자기 직업을 밝히는 말(나/저 + 직업)과 본인이 실제로 한 행동만 남긴다. (LLM 해석 결과에도 적용)
  */
 export function sanitizeMeaning(text: string, meaning: Meaning): Meaning {
-  const firstPerson = FIRST_PERSON_RE.test(text);
+  const firstPerson = FIRST_PERSON_RE.test(text) || CLAIM_REV_RE.test(text);
   const generic = GENERIC_RE.test(text);
   const out: Meaning = { ...meaning };
   if (out.claim && generic && !firstPerson) out.claim = undefined;
@@ -140,7 +142,7 @@ export function sanitizeMeaning(text: string, meaning: Meaning): Meaning {
 
 export function interpretByRules(text: string, players: Player[], speaker: number, isPoliceClaimer = false, isDoctorClaimer = false): Meaning {
   const norm = normalizeHuman(text, players).text;
-  const hit = norm.match(CLAIM_RE);
+  const hit = norm.match(CLAIM_RE) ?? norm.match(CLAIM_REV_RE);
   const claim = hit ? ROLE_BY_LABEL[hit[1]] : undefined;
   const found = players
     .filter((q) => q.id !== speaker)
@@ -419,6 +421,12 @@ export function deniesRevealedRole(text: string, role: Role): boolean {
 }
 
 /** 규칙에 어긋나는 말 (첫 밤의 의사 보호, 첫 밤의 조사 불가 등). 문제가 있으면 설명을 돌려준다 */
+/** 말을 안 했다는(조용하다는) 이유로 의심하는 말인지. "조용한 밤"처럼 밤 이야기는 제외 */
+export function blamesSilence(text: string): boolean {
+  const t = text.replace(/조용(?:히|한|했)?\s*(?:지나간|지나갔|밤|하루)/g, "");
+  return /(조용(?:하|한|히\s*있|해)|말(?:이|을)?\s*(?:없|적|안\s*하|안\s*해|아끼)|말수(?:가)?\s*적|침묵|입\s*(?:다물|닫)|발언(?:이)?\s*(?:없|적|거의\s*없))/.test(t);
+}
+
 export function ruleViolations(text: string): string[] {
   const out: string[] = [];
   const firstNight = /(첫\s*밤|첫날\s*밤|첫\s*날\s*밤|1일차\s*밤|첫\s*밤에)/;
@@ -430,6 +438,8 @@ export function ruleViolations(text: string): string[] {
     out.push('"기록", "상황판" 같은 게임 밖의 말을 쓰지 마세요. 게임 속 사람처럼 "어제 투표에서", "아까 ○○가 한 말"처럼 말하세요.');
   if (/마피아(?:가|는)?\s*시민(?:\s*팀)?(?:을|만|들을)?\s*(?:노리|죽이|공격)|마피아(?:가|는)?\s*(?:노리는|노린|죽이는|죽인|공격하는)\s*(?:사람|건|게|대상|쪽)[^.!?]{0,15}시민/.test(text))
     out.push("마피아가 시민 팀을 노리는 건 당연합니다. 당연한 말 대신, 누가 왜 그 사람을 노렸을지(그 사람이 무엇을 주장하거나 누구를 의심했는지) 같은 의미 있는 추리를 하세요.");
+  if (blamesSilence(text))
+    out.push("말이 적거나 조용하다는 것은 의심의 근거가 아닙니다. 누가 말을 안 했다는 이유로 의심하거나 몰아가지 말고, 실제로 한 말·투표·주장의 모순을 근거로 대세요.");
   return out;
 }
 

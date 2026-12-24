@@ -222,11 +222,20 @@ export function useMafiaGame(onError: (msg: string) => void) {
       if (m.claim || m.reports) said = await makeAI({ ...settings, mode: "mock" }, () => {}).speak(ref.current!, ref.current!.players[HUMAN_ID], turn.hint);
       if (!alivePhaseGuard(id)) return false;
     }
+    const mv = turn.move;
+    if (mv) {
+      // 한 수(경찰 공개·사칭·보호 요청)의 핵심이 빠진 대사면 준비한 대사를 쓴다
+      const t = said.text;
+      const ok = mv.mustMention.every((id) => t.includes(ref.current!.players[id].name))
+        && (!mv.meaning?.claim || /경찰/.test(t))
+        && (!/doctor|guard/.test(mv.kind) || /의사/.test(t));
+      if (!ok) said = { text: mv.example, emotion: /fake|counter|reveal|report/.test(mv.kind) ? "suspicious" : "neutral" };
+    }
     setSpeaking(null);
     commit((x) => {
       const next = addMsg(x, turn.player.id, said.text, undefined, said.emotion);
       const log = next.log.slice();
-      log[log.length - 1] = { ...log[log.length - 1], ...(turn.proxy ? { auto: true } : {}), ...(turn.replyTo !== undefined ? { replyTo: turn.replyTo } : {}) };
+      log[log.length - 1] = { ...log[log.length - 1], ...(turn.proxy ? { auto: true } : {}), ...(turn.replyTo !== undefined ? { replyTo: turn.replyTo } : {}), ...(mv?.meaning ? { meaning: mv.meaning } : {}) };
       return { ...next, log, autoUsed: turn.proxy ? x.autoUsed + 1 : x.autoUsed };
     });
     return true;
